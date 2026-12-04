@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/guowenju/navix/compare/0.4.1...0.5.0) - 2026-12-04
+
 ### Added
 
 - Web 端设置新增分组管理，支持新建、编辑、删除和调整顺序，锁定分组可在解锁后管理。
