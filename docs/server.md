@@ -104,10 +104,10 @@ pnpm server:dev
 
 ### Debug 构建
 
-- 数据根目录：`apps/server/.navix-dev`
-- 数据库：`apps/server/.navix-dev/database/navix-server.db`
-- 实例标识文件：`apps/server/.navix-dev/server_instance.uuid`
-- 图标目录：`apps/server/.navix-dev/storage/user_icons`
+- 数据根目录：`target/navix-server`
+- 数据库：`target/navix-server/database/navix-server.db`
+- 实例标识文件：`target/navix-server/server_instance.uuid`
+- 图标目录：`target/navix-server/storage/user_icons`
 
 ### Release 构建
 

@@ -2,25 +2,31 @@ use std::path::Path;
 use tokio::fs;
 use uuid::Uuid;
 
-// 在调试模式下将生成的文件集中到一个目录，便于清理和忽略。
+/// 开发数据根目录，位于编译时仓库的 target/navix-server 下。
 #[cfg(debug_assertions)]
-pub const DEV_DATA_DIR: &str = ".navix-dev";
+pub const DEV_DATA_DIR: &str = env!("NAVIX_SERVER_DEV_DATA_DIR");
 
 // 服务器实例 UUID 文件路径
 #[cfg(debug_assertions)]
-pub const SERVER_UUID_FILE_PATH: &str = ".navix-dev/server_instance.uuid";
+pub const SERVER_UUID_FILE_PATH: &str =
+    concat!(env!("NAVIX_SERVER_DEV_DATA_DIR"), "/server_instance.uuid");
 #[cfg(not(debug_assertions))]
 pub const SERVER_UUID_FILE_PATH: &str = "server_instance.uuid";
 
 // 数据库文件路径
 #[cfg(debug_assertions)]
-pub const SERVER_DB_FILE_PATH: &str = "sqlite:.navix-dev/database/navix-server.db";
+pub const SERVER_DB_FILE_PATH: &str = concat!(
+    "sqlite:",
+    env!("NAVIX_SERVER_DEV_DATA_DIR"),
+    "/database/navix-server.db"
+);
 #[cfg(not(debug_assertions))]
 pub const SERVER_DB_FILE_PATH: &str = "sqlite:database/navix-server.db";
 
 /// 存储用户图标的目录
 #[cfg(debug_assertions)]
-pub const STORAGE_BASE_DIR: &str = ".navix-dev/storage/user_icons";
+pub const STORAGE_BASE_DIR: &str =
+    concat!(env!("NAVIX_SERVER_DEV_DATA_DIR"), "/storage/user_icons");
 #[cfg(not(debug_assertions))]
 pub const STORAGE_BASE_DIR: &str = "storage/user_icons";
 
@@ -70,5 +76,34 @@ pub async fn get_or_create_server_uuid() -> Uuid {
 
         tracing::info!("New server instance UUID generated: {new_uuid}");
         new_uuid
+    }
+}
+
+#[cfg(all(test, debug_assertions))]
+mod tests {
+    use super::*;
+    use sqlx::sqlite::SqliteConnectOptions;
+    use std::str::FromStr;
+
+    /// 验证 SQLite 连接串解析后的路径与 UUID、图标目录使用同一个开发根目录。
+    #[test]
+    fn development_paths_share_repository_data_root() {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .unwrap();
+        let root = repository.join("target/navix-server");
+        assert!(Path::new(DEV_DATA_DIR).is_absolute());
+        assert_eq!(Path::new(DEV_DATA_DIR), root);
+        assert_eq!(
+            Path::new(SERVER_UUID_FILE_PATH),
+            root.join("server_instance.uuid")
+        );
+        assert_eq!(Path::new(STORAGE_BASE_DIR), root.join("storage/user_icons"));
+        let options = SqliteConnectOptions::from_str(SERVER_DB_FILE_PATH).unwrap();
+        assert_eq!(
+            options.get_filename(),
+            &root.join("database/navix-server.db")
+        );
     }
 }

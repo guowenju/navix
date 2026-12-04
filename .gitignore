@@ -19,9 +19,6 @@ lerna-debug.log*
 .env
 .env.*
 
-# App runtime data
-apps/server/.navix-dev/
-
 # Editor and OS files
 .vscode/*
 !.vscode/extensions.json
