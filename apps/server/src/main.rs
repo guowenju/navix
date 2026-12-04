@@ -2,7 +2,7 @@ use api::routes::create_router;
 use axum_server::tls_rustls::RustlsConfig;
 use clap::Parser;
 use config::SERVER_DB_FILE_PATH;
-use rustls::crypto::ring;
+use rustls::crypto::aws_lc_rs;
 use shadow_rs::{formatcp, shadow};
 use std::env;
 use std::fs;
@@ -85,7 +85,7 @@ async fn main() -> anyhow::Result<()> {
 
     // 安装默认的 Rustls 加密程序提供者。
     // 这是 `axum-server` 在启用 `tls-rustls` 特性时所要求的。
-    ring::default_provider()
+    aws_lc_rs::default_provider()
         .install_default()
         .expect("Failed to install Rustls default crypto provider");
 

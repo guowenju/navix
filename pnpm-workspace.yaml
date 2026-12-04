@@ -1,8 +1,8 @@
 packages:
-  - "apps/server/web" # [TS/React] 网页端
-  - "apps/client" # [Tauri] 桌面端前端部分（通常包含根目录的 package.json）
-  - "packages/shared-ts" # [TS] 共享 API/类型
-  - "packages/shared-ui" # [TS/React] 组件库
+  - "apps/server/web"         # [TS/React] 网页端
+  - "apps/client"             # [Tauri] 桌面端前端部分（通常包含根目录的 package.json）
+  - "packages/shared-ts"      # [TS] 共享 API/类型
+  - "packages/shared-ui"      # [TS/React] 组件库
 
 catalog:
   "@dnd-kit/core": 6.3.1
