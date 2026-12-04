@@ -3,11 +3,13 @@ use crate::api::handlers::admin_handler::{
     enable_user_handler, list_users_handler,
 };
 use crate::api::handlers::navigation_handler::{
-    clear_launchpad_lock_password_handler, create_navigation_item_handler,
+    clear_launchpad_lock_password_handler, create_navigation_group_handler,
+    create_navigation_item_handler, delete_navigation_group_handler,
     delete_navigation_item_handler, download_unlocked_launchpad_icon_handler,
     get_launchpad_lock_password_status_handler, get_navigation_handler,
-    reorder_navigation_items_handler, set_launchpad_group_lock_handler,
-    set_launchpad_lock_password_handler, unlock_launchpad_group_handler,
+    reorder_navigation_groups_handler, reorder_navigation_items_handler,
+    set_launchpad_group_lock_handler, set_launchpad_lock_password_handler,
+    unlock_launchpad_group_handler, update_navigation_group_handler,
     update_navigation_item_handler,
 };
 use crate::api::handlers::sync_handler::{
@@ -77,6 +79,15 @@ pub fn protected_api_v1_protected() -> Router<Arc<AppState>> {
     Router::new()
         .route("/auth/status", get(check_auth_status_handler))
         .route("/launchpad", get(get_navigation_handler))
+        .route("/launchpad/groups", post(create_navigation_group_handler))
+        .route(
+            "/launchpad/groups/order",
+            put(reorder_navigation_groups_handler),
+        )
+        .route(
+            "/launchpad/groups/{group_uuid}",
+            put(update_navigation_group_handler).delete(delete_navigation_group_handler),
+        )
         .route(
             "/launchpad/lock-password/status",
             get(get_launchpad_lock_password_status_handler),

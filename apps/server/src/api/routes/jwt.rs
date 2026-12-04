@@ -281,6 +281,46 @@ pub fn validate_launchpad_icon_token(
     Ok(())
 }
 
+/// 签发仅允许当前 Web 页面管理指定分组的短期凭据。
+pub fn issue_launchpad_management_token(
+    server_instance_uuid: uuid::Uuid,
+    user_uuid: &str,
+    group_uuid: &str,
+) -> ApiResult<String> {
+    let expiration_time = Utc::now()
+        .checked_add_signed(Duration::minutes(LAUNCHPAD_ICON_TOKEN_LIFETIME_MINUTES))
+        .expect("valid timestamp")
+        .timestamp();
+    let claims = LaunchpadIconClaims {
+        sub: user_uuid.to_string(),
+        group_uuid: group_uuid.to_string(),
+        exp: expiration_time as usize,
+        iss: server_instance_uuid.to_string(),
+        purpose: "launchpad_group_management".to_string(),
+    };
+    encode(&Header::default(), &claims, &KEYS.encoding).map_err(|_| ApiError::TokenCreation)
+}
+
+/// 校验 Web 分组管理凭据是否属于当前用户与目标分组。
+pub fn validate_launchpad_management_token(
+    server_instance_uuid: uuid::Uuid,
+    token: &str,
+    user_uuid: &str,
+    group_uuid: &str,
+) -> ApiResult<()> {
+    let claims = decode::<LaunchpadIconClaims>(token, &KEYS.decoding, &Validation::default())
+        .map_err(|_| ApiError::ForbiddenResource)?
+        .claims;
+    if claims.iss != server_instance_uuid.to_string()
+        || claims.sub != user_uuid
+        || claims.group_uuid != group_uuid
+        || claims.purpose != "launchpad_group_management"
+    {
+        return Err(ApiError::ForbiddenResource);
+    }
+    Ok(())
+}
+
 /// 提取客户端真实 IP（优先代理头，其次连接地址）。
 fn get_client_ip(headers: &HeaderMap, addr: &SocketAddr) -> String {
     let remote_ip = addr.ip().to_string();
@@ -486,6 +526,39 @@ mod tests {
     use super::{issue_launchpad_icon_token, validate_launchpad_icon_token};
     use crate::error::ApiError;
     use uuid::Uuid;
+
+    #[test]
+    fn management_token_rejects_expiry_and_cannot_access_icons() {
+        let server = Uuid::new_v4();
+        let token = super::issue_launchpad_management_token(server, "user-a", "group-a").unwrap();
+        assert!(super::validate_launchpad_icon_token(server, &token, "user-a", "group-a").is_err());
+        let expired = super::LaunchpadIconClaims {
+            sub: "user-a".into(),
+            group_uuid: "group-a".into(),
+            iss: server.to_string(),
+            purpose: "launchpad_group_management".into(),
+            exp: (chrono::Utc::now().timestamp() - 120) as usize,
+        };
+        let expired = jsonwebtoken::encode(
+            &jsonwebtoken::Header::default(),
+            &expired,
+            &super::KEYS.encoding,
+        )
+        .unwrap();
+        assert!(
+            super::validate_launchpad_management_token(server, &expired, "user-a", "group-a")
+                .is_err()
+        );
+        assert!(
+            super::validate_launchpad_management_token(
+                server,
+                "invalid-token",
+                "user-a",
+                "group-a"
+            )
+            .is_err()
+        );
+    }
 
     #[test]
     fn launchpad_icon_token_is_scoped_to_user_group_and_server() {

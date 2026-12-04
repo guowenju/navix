@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -19,8 +20,14 @@ import { useI18n } from "../i18n/useI18n";
 import { log } from "../utils/logger";
 import type { BannerNotice } from "./Banner";
 import styles from "./ControlCenter.module.css";
+import GroupManagementSettings from "./GroupManagementSettings";
+import type { GroupManagementChange } from "../types/launchpad";
 
-export type ControlCenterSection = "account" | "preferences" | "admin";
+export type ControlCenterSection =
+  | "account"
+  | "preferences"
+  | "groups"
+  | "admin";
 
 const TRANSIENT_MESSAGE_TIMEOUT_MS = 3000;
 const LOCK_PASSWORD_CLEARED_EVENT = "navix:launchpad-lock-password-cleared";
@@ -71,6 +78,7 @@ function useAutoDismissState<T>(
 }
 
 type ControlCenterProps = {
+  onGroupChange: (change: GroupManagementChange) => void;
   isOpen: boolean;
   activeSection: ControlCenterSection;
   currentUser: CurrentUser | null;
@@ -95,6 +103,7 @@ type ControlCenterProps = {
  * 登录后统一控制中心模态框。
  */
 const ControlCenter = ({
+  onGroupChange,
   isOpen,
   activeSection,
   currentUser,
@@ -115,6 +124,27 @@ const ControlCenter = ({
   onLogout,
 }: ControlCenterProps) => {
   const { t } = useI18n();
+  const modalRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  const busyRef = useRef(false);
+  const [groupBusy, setGroupBusy] = useState(false);
+  const [returnFocus] = useState(() =>
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null,
+  );
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  /** 分组提交期间禁止关闭设置或切换子模块。 */
+  const close = () => {
+    if (!busyRef.current) onClose();
+  };
+  const changeBusy = useCallback((busy: boolean) => {
+    busyRef.current = busy;
+    setGroupBusy(busy);
+  }, []);
+
   const [usernameForm, setUsernameForm] = useState({ new_username: "" });
   const [passwordForm, setPasswordForm] = useState({
     old_password: "",
@@ -160,18 +190,54 @@ const ControlCenter = ({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
+    const modal = modalRef.current;
+    modal?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+    /** 约束设置对话框的键盘焦点，子模块可自行消费 Escape。 */
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector('[data-parent-dialog="control-center"]'))
+        return;
+      if (event.defaultPrevented) return;
       if (event.key === "Escape") {
-        onClose();
+        event.preventDefault();
+        if (!busyRef.current) closeRef.current();
+      }
+      if (event.key !== "Tab") return;
+      const elements = modal?.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]',
+      );
+      if (!elements?.length) return;
+      const first = elements[0],
+        last = elements[elements.length - 1];
+      if (
+        event.shiftKey &&
+        (document.activeElement === first || document.activeElement === modal)
+      ) {
+        event.preventDefault();
+        last.focus();
+      } else if (
+        !event.shiftKey &&
+        (document.activeElement === last || document.activeElement === modal)
+      ) {
+        event.preventDefault();
+        first.focus();
       }
     };
-
+    /** 不允许焦点离开设置对话框。 */
+    const keepFocus = (event: FocusEvent) => {
+      if (document.querySelector('[data-parent-dialog="control-center"]'))
+        return;
+      if (event.target instanceof Node && !modal?.contains(event.target))
+        modal?.focus();
+    };
     document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("focusin", keepFocus);
     return () => {
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("focusin", keepFocus);
+      if (returnFocus?.isConnected) returnFocus.focus();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, returnFocus]);
 
   useEffect(() => {
     if (!isOpen || activeSection !== "preferences") return;
@@ -438,11 +504,13 @@ const ControlCenter = ({
         ? t("preferences.backgroundAurora")
         : t("preferences.backgroundOrbital");
   const currentSectionTitle =
-    activeSection === "preferences"
-      ? t("controlCenter.preferencesTitle")
-      : activeSection === "admin"
-        ? t("controlCenter.adminTitle")
-        : t("controlCenter.accountTitle");
+    activeSection === "groups"
+      ? t("groups.manage")
+      : activeSection === "preferences"
+        ? t("controlCenter.preferencesTitle")
+        : activeSection === "admin"
+          ? t("controlCenter.adminTitle")
+          : t("controlCenter.accountTitle");
   const storedAccounts =
     isOpen && activeSection === "account" ? getStoredAccountSessions() : [];
 
@@ -670,10 +738,12 @@ const ControlCenter = ({
     <div
       className={`control-center-backdrop ${styles.controlCenterBackdrop}`}
       data-ui="control-center-backdrop"
-      onClick={onClose}
+      onClick={close}
     >
       <div
         className={`control-center-modal ${styles.controlCenterModal}`}
+        ref={modalRef}
+        tabIndex={-1}
         data-ui="control-center"
         data-section={activeSection}
         onClick={(event) => event.stopPropagation()}
@@ -694,7 +764,8 @@ const ControlCenter = ({
             type="button"
             className={`control-center-close-button ${styles.controlCenterCloseButton}`}
             data-ui="control-center-close-button"
-            onClick={onClose}
+            onClick={close}
+            disabled={groupBusy}
             aria-label={t("common.close")}
             title={t("common.close")}
           >
@@ -727,24 +798,59 @@ const ControlCenter = ({
               aria-label={t("nav.controlCenter")}
               data-slot="control-center-nav"
             >
-              {sectionItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={styles.controlCenterNavItem}
-                  data-ui="control-center-nav-item"
-                  data-section-target={item.id}
-                  data-active={activeSection === item.id}
-                  onClick={() => onSelectSection(item.id)}
-                >
-                  <span className={styles.controlCenterMenuLabel}>
-                    {item.icon}
-                    <span className={styles.controlCenterMenuTitle}>
-                      {item.label}
+              {sectionItems.map((item) =>
+                item.id === "preferences" ? (
+                  <div
+                    key="settings"
+                    className={styles.settingsNavGroup}
+                    data-ui="control-center-settings"
+                  >
+                    <span className={styles.settingsNavLabel}>
+                      {t("groups.settings")}
                     </span>
-                  </span>
-                </button>
-              ))}
+                    <button
+                      type="button"
+                      className={styles.controlCenterNavItem}
+                      data-ui="control-center-nav-item"
+                      data-section-target="preferences"
+                      data-active={activeSection === "preferences"}
+                      disabled={groupBusy}
+                      onClick={() => onSelectSection("preferences")}
+                    >
+                      {item.label}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.controlCenterNavItem}
+                      data-ui="control-center-groups"
+                      data-section-target="groups"
+                      data-active={activeSection === "groups"}
+                      disabled={groupBusy}
+                      onClick={() => onSelectSection("groups")}
+                    >
+                      {t("groups.manage")}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={styles.controlCenterNavItem}
+                    data-ui="control-center-nav-item"
+                    data-section-target={item.id}
+                    data-active={activeSection === item.id}
+                    disabled={groupBusy}
+                    onClick={() => onSelectSection(item.id)}
+                  >
+                    <span className={styles.controlCenterMenuLabel}>
+                      {item.icon}
+                      <span className={styles.controlCenterMenuTitle}>
+                        {item.label}
+                      </span>
+                    </span>
+                  </button>
+                ),
+              )}
             </nav>
           </aside>
 
@@ -1041,6 +1147,14 @@ const ControlCenter = ({
                     </div>
                   </section>
                 </>
+              ) : null}
+
+              {activeSection === "groups" ? (
+                <GroupManagementSettings
+                  onChange={onGroupChange}
+                  onBack={() => onSelectSection("preferences")}
+                  onBusyChange={changeBusy}
+                />
               ) : null}
 
               {activeSection === "preferences" ? (

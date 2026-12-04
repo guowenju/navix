@@ -10,7 +10,8 @@
     "lint": "eslint --config ../../../eslint.config.ts src --max-warnings=0",
     "check": "pnpm type-check && pnpm lint",
     "preview": "vite preview",
-    "format": "prettier --write src/"
+    "format": "prettier --write src/ tests/ playwright.config.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@dnd-kit/core": "catalog:",
@@ -25,6 +26,7 @@
     "react-router-dom": "catalog:"
   },
   "devDependencies": {
+    "@playwright/test": "1.62.1",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",

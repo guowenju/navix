@@ -182,6 +182,11 @@ pub async fn unlock_launchpad_group_handler(
         LaunchpadUnlockResponse {
             group,
             icon_access_token,
+            management_access_token: jwt::issue_launchpad_management_token(
+                state.server_instance_uuid,
+                &claims.sub,
+                &group_uuid,
+            )?,
         },
     ))
 }
@@ -284,4 +289,75 @@ pub async fn delete_navigation_item_handler(
     // 删除接口与更新接口共用同一套“当前用户只能操作自己的导航数据”边界。
     navigation_service::delete_website_for_user(&state.pool, &claims.sub, &website_uuid).await?;
     Ok(ApiResponse::ok("站点删除成功"))
+}
+
+/// 获取管理写请求携带的分组专用凭据。
+fn management_token(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get("x-launchpad-management-token")
+        .and_then(|value| value.to_str().ok())
+}
+
+/// 创建当前用户的分组。
+pub async fn create_navigation_group_handler(
+    claims: Claims,
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<crate::models::website::SaveGroupPayload>,
+) -> ApiResult<impl IntoResponse> {
+    let group =
+        crate::services::group_service::create_group(&state.pool, &claims.sub, &payload).await?;
+    Ok(ApiResponse::success_with_status(
+        "分组创建成功",
+        group,
+        StatusCode::CREATED.as_u16(),
+    ))
+}
+
+/// 编辑分组，锁定时验证管理凭据。
+pub async fn update_navigation_group_handler(
+    headers: HeaderMap,
+    claims: Claims,
+    State(state): State<Arc<AppState>>,
+    Path(uuid): Path<String>,
+    Json(payload): Json<crate::models::website::SaveGroupPayload>,
+) -> ApiResult<impl IntoResponse> {
+    let group = crate::services::group_service::update_group(
+        &state.pool,
+        &claims.sub,
+        &uuid,
+        &payload,
+        state.server_instance_uuid,
+        management_token(&headers),
+    )
+    .await?;
+    Ok(ApiResponse::success_with_raw("分组更新成功", group))
+}
+
+/// 级联软删除当前用户的分组。
+pub async fn delete_navigation_group_handler(
+    headers: HeaderMap,
+    claims: Claims,
+    State(state): State<Arc<AppState>>,
+    Path(uuid): Path<String>,
+) -> ApiResult<impl IntoResponse> {
+    crate::services::group_service::delete_group(
+        &state.pool,
+        &claims.sub,
+        &uuid,
+        state.server_instance_uuid,
+        management_token(&headers),
+    )
+    .await?;
+    Ok(ApiResponse::ok("分组删除成功"))
+}
+
+/// 原子保存当前用户的完整分组顺序。
+pub async fn reorder_navigation_groups_handler(
+    claims: Claims,
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<crate::models::website::ReorderGroupsPayload>,
+) -> ApiResult<impl IntoResponse> {
+    crate::services::group_service::reorder_groups(&state.pool, &claims.sub, &payload.group_uuids)
+        .await?;
+    Ok(ApiResponse::ok("分组顺序已更新"))
 }

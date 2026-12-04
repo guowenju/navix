@@ -57,7 +57,7 @@ pub async fn website_group_name_exists_for_user(
     user_uuid: &str,
 ) -> Result<bool> {
     let sql = format!(
-        "SELECT COUNT(*) as count FROM {} WHERE name = ? AND user_uuid = ? LIMIT 1",
+        "SELECT COUNT(*) as count FROM {} WHERE name = ? AND user_uuid = ? AND is_deleted = 0 LIMIT 1",
         TableName::WebsiteGroups
     );
     let count: u8 = sqlx::query_scalar(&sql)
@@ -88,7 +88,7 @@ pub async fn get_group_uuid_by_name(
     group_name: &str,
 ) -> Result<String> {
     let sql = format!(
-        "SELECT uuid FROM {} WHERE name = ? AND user_uuid = ? LIMIT 1",
+        "SELECT uuid FROM {} WHERE name = ? AND user_uuid = ? AND is_deleted = 0 LIMIT 1",
         TableName::WebsiteGroups
     );
 

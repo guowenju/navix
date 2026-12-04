@@ -1,0 +1,200 @@
+.dialog {
+  color: var(--app-text-primary);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.header,
+.toolbar,
+.actions,
+.rowActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.header {
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+.header h3 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+.toolbar {
+  flex-wrap: wrap;
+}
+.actions {
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+.dialog button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--app-card-border);
+  border-radius: 12px;
+  background: var(--app-button-secondary-bg);
+  color: var(--app-text-primary);
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    border-color 150ms;
+}
+.dialog button:hover:not(:disabled) {
+  background: var(--app-button-secondary-hover);
+}
+.dialog button:focus-visible,
+.dialog input:focus-visible,
+.dialog textarea:focus-visible {
+  outline: 3px solid var(--app-accent-border);
+  outline-offset: 2px;
+}
+.dialog button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.dialog .primary {
+  background: var(--app-accent-soft);
+  border-color: var(--app-accent-border);
+}
+.dialog .danger {
+  color: var(--app-text-primary);
+  border-color: #dc2626;
+}
+.dialog .danger:hover:not(:disabled) {
+  background: rgba(220, 38, 38, 0.18);
+}
+.dialog .iconButton {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 8px;
+  flex: 0 0 auto;
+}
+.iconButton svg {
+  width: 22px;
+  height: 22px;
+}
+.iconButton[data-ui="group-manager-drag"] {
+  touch-action: none;
+  cursor: grab;
+}
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  display: grid;
+  gap: 10px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--app-card-border);
+  border-radius: 16px;
+  background: var(--app-card-bg-strong);
+}
+.row[data-dragging="true"] {
+  position: relative;
+  z-index: 1;
+  box-shadow: var(--app-shadow-hard);
+}
+.identity {
+  min-width: 0;
+  flex: 1;
+}
+.identity p {
+  margin: 6px 0 0;
+  color: var(--app-text-secondary);
+  white-space: pre-wrap;
+}
+.lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  color: var(--app-text-secondary);
+  font-size: 0.8rem;
+}
+.field {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.field input,
+.field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--app-card-border);
+  border-radius: 12px;
+  padding: 12px;
+  font: inherit;
+  color: var(--app-text-primary);
+  background: var(--app-button-secondary-bg);
+}
+.field textarea {
+  resize: vertical;
+}
+.message {
+  line-height: 1.7;
+}
+.error {
+  padding: 12px;
+  border: 1px solid #dc2626;
+  border-radius: 12px;
+  line-height: 1.6;
+}
+
+.deleteOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(8, 12, 22, 0.58);
+  backdrop-filter: blur(8px);
+}
+
+.deleteDialog {
+  box-sizing: border-box;
+  width: min(440px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  border: 1px solid var(--app-card-border);
+  border-radius: 26px;
+  padding: 22px 22px 20px;
+  background: linear-gradient(
+    180deg,
+    rgba(var(--app-surface-rgb), 0.42),
+    rgba(var(--app-surface-rgb), 0.22)
+  );
+  box-shadow: var(--app-shadow-hard);
+  backdrop-filter: blur(24px);
+}
+
+.deleteDialog h2 {
+  margin: 0 0 12px;
+  font-size: 1.2rem;
+}
+.dialog .deleteConfirm {
+  background: #b91c1c;
+  color: #fff;
+}
+.dialog .deleteConfirm:hover:not(:disabled) {
+  background: #991b1b;
+}
+@media (max-width: 480px) {
+  .row {
+    flex-wrap: wrap;
+  }
+  .rowActions {
+    margin-left: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dialog button {
+    transition: none;
+  }
+}

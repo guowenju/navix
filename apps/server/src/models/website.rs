@@ -82,6 +82,8 @@ pub struct LaunchpadUnlockPayload {
 pub struct LaunchpadUnlockResponse {
     pub group: NavigationGroup,
     pub icon_access_token: String,
+    /// 当前页面管理此分组的独立凭据。
+    pub management_access_token: String,
 }
 
 /// Web 端分组锁定状态变更请求体。
@@ -261,4 +263,28 @@ mod tests {
             assert!(!looks_like_http_url(url));
         }
     }
+}
+
+/// Web 分组新增与编辑字段；顺序由独立排序接口管理。
+#[derive(Debug, Deserialize)]
+pub struct SaveGroupPayload {
+    pub name: String,
+    pub description: Option<String>,
+}
+
+/// 不包含站点内容的分组管理元数据。
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct GroupMetadata {
+    pub uuid: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub sort_order: Option<i64>,
+    pub is_locked: bool,
+    pub password_required: bool,
+}
+
+/// 当前用户全部有效分组的目标顺序。
+#[derive(Debug, Deserialize)]
+pub struct ReorderGroupsPayload {
+    pub group_uuids: Vec<String>,
 }

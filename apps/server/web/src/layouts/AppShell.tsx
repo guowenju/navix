@@ -1,4 +1,10 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { clearUserAccessToken } from "../auth/tokenStore";
 import { useCurrentUser } from "../hooks/useCurrentUser";
@@ -7,11 +13,15 @@ import ControlCenter, {
   type ControlCenterSection,
 } from "../components/ControlCenter";
 import Banner, { type BannerNotice } from "../components/Banner";
+import type { GroupManagementChange } from "../types/launchpad";
 import styles from "./AppShell.module.css";
 
 export type LaunchpadMode = "wan" | "lan";
 
 export type AppShellOutletContext = {
+  subscribeGroupChanges: (
+    listener: (change: GroupManagementChange) => void,
+  ) => () => void;
   launchpadMode: LaunchpadMode;
   setLaunchpadMode: Dispatch<SetStateAction<LaunchpadMode>>;
 };
@@ -20,6 +30,23 @@ export type AppShellOutletContext = {
  * 渲染登录后的应用外壳，负责页面内容区、控制中心入口和全局偏好设置传递。
  */
 const AppShell = () => {
+  const groupListeners = useRef(
+    new Set<(change: GroupManagementChange) => void>(),
+  );
+  /** 订阅设置中已经成功提交的分组变更。 */
+  const subscribeGroupChanges = useCallback(
+    (listener: (change: GroupManagementChange) => void) => {
+      groupListeners.current.add(listener);
+      return () => {
+        groupListeners.current.delete(listener);
+      };
+    },
+    [],
+  );
+  /** 将设置变更通知当前导航页，保持站点与图标状态。 */
+  const publishGroupChange = useCallback((change: GroupManagementChange) => {
+    groupListeners.current.forEach((listener) => listener(change));
+  }, []);
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useCurrentUser({ redirectTo: "/login" });
@@ -135,12 +162,15 @@ const AppShell = () => {
             </button>
           ) : null}
         </div>
-        <Outlet context={{ launchpadMode, setLaunchpadMode }} />
+        <Outlet
+          context={{ launchpadMode, setLaunchpadMode, subscribeGroupChanges }}
+        />
       </main>
       <ControlCenter
         key={
           isControlCenterOpen ? "control-center-open" : "control-center-closed"
         }
+        onGroupChange={publishGroupChange}
         isOpen={isControlCenterOpen}
         activeSection={activeControlCenterSection}
         currentUser={user}

@@ -4,7 +4,36 @@ import type { MessageTree } from "../types";
  * 中文文案。
  */
 export const zhCNMessages: MessageTree = {
+  groups: {
+    settings: "设置",
+    manage: "管理分组",
+    create: "新建分组",
+    locked: "已锁定",
+    editTitle: "编辑分组",
+    deleteTitle: "删除分组",
+    sort: "调整顺序",
+    saveOrder: "保存排序",
+    name: "分组名称",
+    description: "描述（可选）",
+    empty: "还没有分组，先创建一个吧。",
+    nameRequired: "请输入分组名称。",
+    duplicate: "分组名称已存在，请使用其他名称。",
+    deleteConfirm:
+      "确认删除分组“{{name}}”？此操作将同时删除该分组下所有站点，无法撤销。",
+    unlock: "解锁分组",
+    unlockHint: "请先解锁分组“{{name}}”再继续操作。未设置密码时可直接解锁。",
+    password: "分组锁密码",
+    unlockAgain: "解锁凭据已失效，请重新解锁后继续；编辑内容已保留。",
+    unlockFailed: "解锁失败，请检查密码后重试。",
+    failed: "操作失败，请稍后重试。",
+    stale: "分组数据已变化，请重新加载后再操作。",
+    reload: "重新加载分组",
+  },
   common: {
+    edit: "编辑",
+    delete: "删除",
+    saving: "保存中…",
+    deleting: "删除中…",
     loading: "加载中...",
     close: "关闭",
     cancel: "取消",

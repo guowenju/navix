@@ -26,6 +26,12 @@ import {
 } from "../api";
 import { clearUserAccessToken, getUserAccessToken } from "../auth/tokenStore";
 import Banner from "../components/Banner";
+import type {
+  GroupMetadata,
+  LaunchpadWebsite,
+  LaunchpadGroup,
+  LaunchpadUnlockResponse,
+} from "../types/launchpad";
 import DynamicIcon from "../components/DynamicIcon";
 import { useI18n } from "../i18n/useI18n";
 import type { AppShellOutletContext } from "../layouts/AppShell";
@@ -43,34 +49,6 @@ import {
 
 type SearchEngineId = "bing" | "google";
 const LOCK_PASSWORD_CLEARED_EVENT = "navix:launchpad-lock-password-cleared";
-
-interface LaunchpadWebsite {
-  uuid: string;
-  group_uuid: string;
-  title: string;
-  url: string;
-  url_lan?: string | null;
-  default_icon?: string | null;
-  local_icon_path?: string | null;
-  background_color?: string | null;
-  description?: string | null;
-  sort_order?: number | null;
-}
-
-interface LaunchpadGroup {
-  uuid: string;
-  name: string;
-  description?: string | null;
-  sort_order?: number | null;
-  websites: LaunchpadWebsite[];
-  is_locked: boolean;
-  password_required: boolean;
-}
-
-interface LaunchpadUnlockResponse {
-  group: LaunchpadGroup;
-  icon_access_token: string;
-}
 
 type SiteContextMenuState = {
   site: LaunchpadWebsite;
@@ -467,7 +445,8 @@ const LaunchpadPage = () => {
     websites: LaunchpadWebsite[];
   } | null>(null);
   const navigate = useNavigate();
-  const { launchpadMode: mode } = useOutletContext<AppShellOutletContext>();
+  const { launchpadMode: mode, subscribeGroupChanges } =
+    useOutletContext<AppShellOutletContext>();
   const sortSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, {
@@ -707,6 +686,7 @@ const LaunchpadPage = () => {
             ...current,
             [group.uuid]: false,
           }));
+          return unlocked.group;
         }
       } finally {
         setUnlockingGroupUuid(null);
@@ -1631,6 +1611,93 @@ const LaunchpadPage = () => {
     );
     setSortError(null);
   };
+
+  /** 将管理接口元数据合并进导航数据，新增分组默认展开。 */
+  const handleGroupSaved = (group: GroupMetadata) => {
+    setLaunchpad((current) =>
+      current.some((item) => item.uuid === group.uuid)
+        ? current.map((item) =>
+            item.uuid === group.uuid ? { ...item, ...group } : item,
+          )
+        : [
+            ...current.map((item) => {
+              const unordered = sortedLaunchpad.filter(
+                (entry) => entry.sort_order == null,
+              );
+              const start = (group.sort_order ?? 1) - unordered.length - 1;
+              return item.sort_order == null
+                ? {
+                    ...item,
+                    sort_order:
+                      start +
+                      unordered.findIndex((entry) => entry.uuid === item.uuid) +
+                      1,
+                  }
+                : item;
+            }),
+            { ...group, websites: [] },
+          ],
+    );
+    setCollapsedGroups((current) => ({
+      ...current,
+      [group.uuid]: current[group.uuid] ?? false,
+    }));
+  };
+
+  /** 清理已删除分组的站点缓存和当前设备状态。 */
+  const handleGroupDeleted = (uuid: string) => {
+    const group = launchpad.find((item) => item.uuid === uuid);
+    group?.websites.forEach((site) => discardSiteIconCache(site.uuid));
+    setLaunchpad((current) => current.filter((item) => item.uuid !== uuid));
+    /** 从按分组索引的状态中移除已删除分组。 */
+    const withoutGroup = <T,>(current: Record<string, T>) => {
+      const next = { ...current };
+      delete next[uuid];
+      return next;
+    };
+    setCollapsedGroups(withoutGroup);
+    setUnlockedGroups(withoutGroup);
+    setUnlockedGroupIconTokens(withoutGroup);
+    setActiveGroupUuid((current) => (current === uuid ? null : current));
+    if (sortingGroupUuid === uuid) {
+      setSortingGroupUuid(null);
+      sortingSnapshotRef.current = null;
+    }
+    if (sortError?.groupUuid === uuid) setSortError(null);
+    if (contextMenu?.site.group_uuid === uuid) setContextMenu(null);
+    if (editSite?.group_uuid === uuid) closeSiteForm();
+    if (lockPasswordBannerGroup?.uuid === uuid)
+      setLockPasswordBannerGroup(null);
+  };
+
+  /** 保存成功后才更新主页面与侧栏的分组顺序。 */
+  const handleGroupsReordered = (uuids: string[]) => {
+    const orders = new Map(uuids.map((uuid, index) => [uuid, index + 1]));
+    setLaunchpad((current) =>
+      current.map((group) => ({
+        ...group,
+        sort_order: orders.get(group.uuid) ?? group.sort_order,
+      })),
+    );
+  };
+
+  // 设置模块只发布已成功的变更，导航页保留未受影响的站点和解锁缓存。
+  useEffect(() =>
+    subscribeGroupChanges((change) => {
+      if (change.type === "saved") handleGroupSaved(change.group);
+      else if (change.type === "deleted") handleGroupDeleted(change.uuid);
+      else if (change.type === "reordered") handleGroupsReordered(change.uuids);
+      else {
+        const { group, icon_access_token } = change.result;
+        replaceGroup(group);
+        setUnlockedGroups((current) => ({ ...current, [group.uuid]: true }));
+        setUnlockedGroupIconTokens((current) => ({
+          ...current,
+          [group.uuid]: icon_access_token,
+        }));
+      }
+    }),
+  );
 
   const handleClearSearch = () => {
     setSearchTerm("");

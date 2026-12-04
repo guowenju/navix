@@ -4,7 +4,38 @@ import type { MessageTree } from "../types";
  * 英文文案。
  */
 export const enUSMessages: MessageTree = {
+  groups: {
+    settings: "Settings",
+    manage: "Manage groups",
+    create: "New group",
+    locked: "Locked",
+    editTitle: "Edit group",
+    deleteTitle: "Delete group",
+    sort: "Reorder groups",
+    saveOrder: "Save order",
+    name: "Group name",
+    description: "Description (optional)",
+    empty: "No groups yet. Create your first group.",
+    nameRequired: "Enter a group name.",
+    duplicate: "A group with this name already exists.",
+    deleteConfirm:
+      'Delete group "{{name}}"? All sites in this group will also be deleted. This cannot be undone.',
+    unlock: "Unlock group",
+    unlockHint:
+      'Unlock "{{name}}" to continue. If no password is set, continue with an empty password.',
+    password: "Group lock password",
+    unlockAgain:
+      "Your unlock credential has expired. Unlock again to continue; your edits have been kept.",
+    unlockFailed: "Unlock failed. Check your password and try again.",
+    failed: "The operation failed. Please try again.",
+    stale: "Groups have changed. Reload before continuing.",
+    reload: "Reload groups",
+  },
   common: {
+    edit: "Edit",
+    delete: "Delete",
+    saving: "Saving…",
+    deleting: "Deleting…",
     loading: "Loading...",
     close: "Close",
     cancel: "Cancel",

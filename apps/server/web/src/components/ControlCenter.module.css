@@ -878,3 +878,48 @@
     width: 100%;
   }
 }
+
+.settingsNavGroup {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.settingsNavLabel {
+  padding: 8px 12px 2px;
+  color: var(--app-text-muted);
+  font-size: 0.78rem;
+}
+.settingsNavGroup button {
+  padding-left: 24px;
+}
+.controlCenterNavItem:disabled,
+.controlCenterCloseButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 900px) {
+  .controlCenterNav {
+    align-items: flex-start;
+  }
+
+  .controlCenterNav > .controlCenterNavItem {
+    flex: 0 0 auto;
+  }
+
+  .settingsNavGroup {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .settingsNavLabel {
+    flex: 0 0 100%;
+    padding-left: 0;
+  }
+
+  .settingsNavGroup button {
+    padding: 0 12px;
+  }
+}

@@ -146,6 +146,10 @@ async fn process_website_groups(
             let status =
                 query_record_status_by_uuid(tx, &group.uuid, user_uuid, TableName::WebsiteGroups)
                     .await?;
+            // 服务端删除标记是最终状态，旧客户端不能复活已删除分组。
+            if status.is_deleted != 0 && group.is_deleted == 0 {
+                continue;
+            }
             if status.rev > last_synced_rev {
                 debug!(
                     "{} 表中 {} 在客户端上次同步后已被服务器更新（server_rev={}, last_synced_rev={}），跳过客户端更新。",
@@ -196,7 +200,8 @@ async fn insert_sync_website_group(
     group: &WebsiteGroupDto,
 ) -> Result<usize> {
     let table_name = TableName::WebsiteGroups;
-    let name_exists = website_group_name_exists_for_user(tx, &group.name, user_uuid).await?;
+    let name_exists = group.is_deleted == 0
+        && website_group_name_exists_for_user(tx, &group.name, user_uuid).await?;
     if name_exists {
         debug!(
             "{} 表中已存在名为 '{}' 的分组，新传入的 UUID {} 将不被插入。将更新服务器端同名分组的时间戳以强制同步。",
@@ -204,8 +209,9 @@ async fn insert_sync_website_group(
         );
 
         let now = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
-        let touch_sql =
-            format!("UPDATE {table_name} SET updated_at = ? WHERE name = ? AND user_uuid = ?");
+        let touch_sql = format!(
+            "UPDATE {table_name} SET updated_at = ? WHERE name = ? AND user_uuid = ? AND is_deleted = 0"
+        );
         sqlx::query(&touch_sql)
             .bind(now)
             .bind(&group.name)
@@ -251,6 +257,10 @@ async fn process_websites(
             let status =
                 query_record_status_by_uuid(tx, &website.uuid, user_uuid, TableName::Websites)
                     .await?;
+            // 即使离线端版本号更高，也不能撤销服务端已经确认的删除。
+            if status.is_deleted != 0 && website.is_deleted == 0 {
+                continue;
+            }
             if status.rev > last_synced_rev {
                 debug!(
                     "{} 表中 {} 在客户端上次同步后已被服务器更新（server_rev={}, last_synced_rev={}），跳过客户端更新。",
@@ -282,6 +292,11 @@ async fn update_sync_website(
         "{} 表中 {} 数据比服务器新，更新...",
         table_name, website.uuid
     );
+    let parent_deleted =
+        query_record_status_by_uuid(tx, &website.group_uuid, user_uuid, TableName::WebsiteGroups)
+            .await?
+            .is_deleted
+            != 0;
     let sql = format!(
         "UPDATE {table_name} SET group_uuid = ?, title = ?, url = ?, url_lan = ?, default_icon = ?, local_icon_path = ?, background_color = ?, description = ?, sort_order = ?, is_deleted = ? WHERE uuid = ? AND user_uuid = ?",
     );
@@ -296,7 +311,11 @@ async fn update_sync_website(
         .bind(&website.background_color)
         .bind(&website.description)
         .bind(website.sort_order)
-        .bind(website.is_deleted)
+        .bind(if parent_deleted {
+            1
+        } else {
+            website.is_deleted
+        })
         .bind(&website.uuid)
         .bind(user_uuid)
         .execute(&mut **tx)
@@ -359,9 +378,14 @@ async fn insert_sync_website(
         }
     };
 
+    let parent_deleted =
+        query_record_status_by_uuid(tx, &final_group_uuid, user_uuid, TableName::WebsiteGroups)
+            .await?
+            .is_deleted
+            != 0;
     let now = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
     let sql = format!(
-        "INSERT INTO {table_name} (uuid, user_uuid, group_uuid, title, url, url_lan, default_icon, local_icon_path, background_color, description, sort_order, is_deleted, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO {table_name} (uuid, user_uuid, group_uuid, title, url, url_lan, default_icon, local_icon_path, background_color, description, sort_order, is_deleted, updated_at, rev) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     );
     let result = sqlx::query(&sql)
         .bind(&website.uuid)
@@ -375,8 +399,13 @@ async fn insert_sync_website(
         .bind(&website.background_color)
         .bind(&website.description)
         .bind(website.sort_order)
-        .bind(website.is_deleted)
+        .bind(if parent_deleted {
+            1
+        } else {
+            website.is_deleted
+        })
         .bind(&now)
+        .bind(Utc::now().timestamp_millis())
         .execute(&mut **tx)
         .await?;
     Ok(result.rows_affected() as usize)
@@ -541,7 +570,7 @@ mod tests {
     use crate::services::navigation_service::delete_website_for_user;
     use sqlx::sqlite::SqlitePoolOptions;
 
-    async fn create_test_pool() -> sqlx::SqlitePool {
+    pub(super) async fn create_test_pool() -> sqlx::SqlitePool {
         let pool = SqlitePoolOptions::new()
             .max_connections(1)
             .connect("sqlite::memory:")
@@ -805,3 +834,6 @@ mod tests {
         assert_eq!(sync_data.websites[0].is_deleted, 1);
     }
 }
+
+#[cfg(test)]
+mod group_management_tests;
