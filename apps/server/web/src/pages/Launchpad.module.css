@@ -816,6 +816,24 @@
   margin-bottom: 18px;
 }
 
+.deleteDialog {
+  width: min(440px, 92vw);
+  overflow-wrap: anywhere;
+}
+
+.deleteDialog h2 {
+  margin: 0 0 12px;
+}
+
+.deleteConfirmButton {
+  background: #b91c1c;
+  color: #fff;
+}
+
+.deleteConfirmButton:hover:not(:disabled) {
+  background: #991b1b;
+}
+
 .modalIdentity {
   display: flex;
   align-items: center;

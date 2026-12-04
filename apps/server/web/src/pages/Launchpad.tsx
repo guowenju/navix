@@ -206,6 +206,7 @@ const SortableSiteCard = ({
       data-ui="launchpad-site-card"
       data-entity="launchpad-site"
       data-site-uuid={site.uuid}
+      tabIndex={-1}
       data-sorting={isSorting}
       data-dragging={isDragging}
       data-saving={isSaving}
@@ -411,6 +412,10 @@ const LaunchpadPage = () => {
   );
   const [savingSite, setSavingSite] = useState(false);
   const [deletingSiteUuid, setDeletingSiteUuid] = useState<string | null>(null);
+  const [siteToDelete, setSiteToDelete] = useState<LaunchpadWebsite | null>(
+    null,
+  );
+  const [siteDeleteFailed, setSiteDeleteFailed] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [collapsedGroups, setCollapsedGroups] = usePersistedCollapsedGroups(
     collapsedGroupsStorageKey,
@@ -450,6 +455,10 @@ const LaunchpadPage = () => {
   const siteTitleInputRef = useRef<HTMLInputElement | null>(null);
   const siteModalRef = useRef<HTMLDivElement | null>(null);
   const siteFormReturnFocusRef = useRef<HTMLElement | null>(null);
+  const deleteDialogRef = useRef<HTMLDivElement | null>(null);
+  const deleteCancelRef = useRef<HTMLButtonElement | null>(null);
+  const deleteReturnFocusRef = useRef<HTMLElement | null>(null);
+  const deleteInFlightRef = useRef(false);
   const iconFileInputRef = useRef<HTMLInputElement | null>(null);
   const sidebarTriggerRef = useRef<HTMLDivElement | null>(null);
   const sidebarRef = useRef<HTMLElement | null>(null);
@@ -1332,6 +1341,71 @@ const LaunchpadPage = () => {
     return () => window.cancelAnimationFrame(frame);
   }, [siteFormOpen]);
 
+  // 删除弹窗管理焦点和键盘交互，防止操作被遮挡的页面。
+  useEffect(() => {
+    if (!siteToDelete) return;
+    const returnFocus = deleteReturnFocusRef.current;
+    const fallbackFocus = searchInputRef.current;
+    deleteCancelRef.current?.focus();
+
+    /** 将焦点约束在删除弹窗内，请求期间保留在弹窗容器。 */
+    const keepFocusInDialog = (event: FocusEvent) => {
+      if (
+        event.target instanceof Node &&
+        !deleteDialogRef.current?.contains(event.target)
+      ) {
+        (deleteInFlightRef.current
+          ? deleteDialogRef.current
+          : deleteCancelRef.current
+        )?.focus();
+      }
+    };
+    /** 取消删除或在弹窗按钮之间循环焦点。 */
+    const handleDeleteKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!deleteInFlightRef.current) setSiteToDelete(null);
+      }
+      if (event.key !== "Tab") return;
+      const buttons =
+        deleteDialogRef.current?.querySelectorAll<HTMLButtonElement>(
+          "button:not(:disabled)",
+        );
+      if (!buttons?.length) {
+        event.preventDefault();
+        deleteDialogRef.current?.focus();
+        return;
+      }
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (
+        event.shiftKey &&
+        (document.activeElement === first ||
+          document.activeElement === deleteDialogRef.current)
+      ) {
+        event.preventDefault();
+        last.focus();
+      } else if (
+        !event.shiftKey &&
+        (document.activeElement === last ||
+          document.activeElement === deleteDialogRef.current)
+      ) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", handleDeleteKeyDown, true);
+    document.addEventListener("focusin", keepFocusInDialog);
+    return () => {
+      document.removeEventListener("keydown", handleDeleteKeyDown, true);
+      document.removeEventListener("focusin", keepFocusInDialog);
+      window.requestAnimationFrame(() => {
+        (returnFocus?.isConnected ? returnFocus : fallbackFocus)?.focus();
+      });
+    };
+  }, [siteToDelete]);
+
   /** 打开新增/编辑弹窗前统一重置临时图标和错误状态。 */
   const prepareSiteForm = useCallback((site: SiteEditFormState) => {
     setPendingIconFile(null);
@@ -1423,6 +1497,7 @@ const LaunchpadPage = () => {
 
   const handleContextMenu = (e: React.MouseEvent, site: LaunchpadWebsite) => {
     e.preventDefault();
+    deleteReturnFocusRef.current = e.currentTarget as HTMLElement;
     setContextMenu({
       site,
       x: Math.min(e.clientX, window.innerWidth - 220),
@@ -1561,20 +1636,19 @@ const LaunchpadPage = () => {
     setSearchTerm("");
   };
 
-  const handleDeleteSite = async (site: LaunchpadWebsite) => {
+  /** 确认后删除站点，失败时保留弹窗以便重试。 */
+  const handleDeleteSite = async () => {
+    if (!siteToDelete || deleteInFlightRef.current) return;
+    const site = siteToDelete;
     const token = getUserAccessToken();
     if (!token) {
       void navigate("/login");
       return;
     }
 
-    const confirmed = window.confirm(
-      t("launchpad.deleteConfirm", { title: site.title }),
-    );
-    if (!confirmed) {
-      return;
-    }
-
+    deleteInFlightRef.current = true;
+    deleteDialogRef.current?.focus();
+    setSiteDeleteFailed(false);
     setDeletingSiteUuid(site.uuid);
     try {
       await apiFetch(`/api/v1/launchpad/items/${site.uuid}`, {
@@ -1594,6 +1668,7 @@ const LaunchpadPage = () => {
           ),
         })),
       );
+      setSiteToDelete(null);
     } catch (err) {
       if (isAuthError(err)) {
         clearUserAccessToken();
@@ -1601,8 +1676,9 @@ const LaunchpadPage = () => {
         return;
       }
       log.error("运行期错误", err);
-      window.alert(t("launchpad.deleteFailed"));
+      setSiteDeleteFailed(true);
     } finally {
+      deleteInFlightRef.current = false;
       setDeletingSiteUuid(null);
     }
   };
@@ -2306,13 +2382,81 @@ const LaunchpadPage = () => {
             type="button"
             className={`${styles.contextMenuButton} ${styles.dangerButton}`}
             data-ui="launchpad-context-delete"
-            onClick={() => void handleDeleteSite(contextMenu.site)}
+            onClick={() => {
+              setSiteToDelete(contextMenu.site);
+              setSiteDeleteFailed(false);
+              setContextMenu(null);
+            }}
             disabled={deletingSiteUuid === contextMenu.site.uuid}
           >
             {deletingSiteUuid === contextMenu.site.uuid
               ? t("launchpad.deleting")
               : t("launchpad.delete")}
           </button>
+        </div>
+      ) : null}
+
+      {siteToDelete ? (
+        <div
+          className={styles.modalOverlay}
+          data-ui="launchpad-delete-overlay"
+          onClick={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              !deleteInFlightRef.current
+            )
+              setSiteToDelete(null);
+          }}
+        >
+          <div
+            ref={deleteDialogRef}
+            className={`${styles.modalCard} ${styles.deleteDialog}`}
+            data-ui="launchpad-delete-dialog"
+            data-site-uuid={siteToDelete.uuid}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="launchpad-delete-title"
+            aria-describedby="launchpad-delete-description"
+            aria-busy={Boolean(deletingSiteUuid)}
+            tabIndex={-1}
+          >
+            <h2 id="launchpad-delete-title">{t("launchpad.delete")}</h2>
+            <p id="launchpad-delete-description" className={styles.modalDesc}>
+              {t("launchpad.deleteConfirm", { title: siteToDelete.title })}
+            </p>
+            {siteDeleteFailed ? (
+              <p
+                className={styles.formError}
+                data-ui="launchpad-delete-error"
+                role="alert"
+              >
+                {t("launchpad.deleteFailed")}
+              </p>
+            ) : null}
+            <div className={styles.modalActions}>
+              <button
+                ref={deleteCancelRef}
+                type="button"
+                className={styles.ghostButton}
+                data-ui="launchpad-delete-cancel"
+                disabled={Boolean(deletingSiteUuid)}
+                onClick={() => setSiteToDelete(null)}
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                type="button"
+                className={`${styles.primaryButton} ${styles.deleteConfirmButton}`}
+                data-ui="launchpad-delete-confirm"
+                disabled={Boolean(deletingSiteUuid)}
+                onClick={() => void handleDeleteSite()}
+              >
+                {deletingSiteUuid
+                  ? t("launchpad.deleting")
+                  : t("launchpad.delete")}
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
 

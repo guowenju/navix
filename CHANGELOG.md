@@ -1,8 +1,12 @@
-# 更新日志
+# Changelog
 
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，并遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
 ## [Unreleased]
+
+### Fixed
+
+- 修复 Web 端删除站点时使用浏览器默认确认框的问题，改为与页面主题一致的确认弹窗，删除失败时可在弹窗内重试。
 
 ## [0.4.1](https://github.com/guowenju/navix/compare/0.4.0...0.4.1) - 2026-11-22
 
