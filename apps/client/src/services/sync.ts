@@ -11,7 +11,6 @@ import {
   isPermissionGranted,
   sendNotification,
 } from "@tauri-apps/plugin-notification";
-import {} from "@/constants";
 import { getIconsDir } from "@/utils/fs";
 import {
   CurrentUserPayload,
@@ -230,7 +229,7 @@ function parseJwtIssuer(token: string | undefined): string | null {
       return parsed.iss;
     }
   } catch (error) {
-    log.warn(`解析 token issuer 失败: ${String(error)}`);
+    log.warn(`Failed to parse token issuer: ${String(error)}`);
   }
   return null;
 }
@@ -244,25 +243,27 @@ function ensureExpectedServerInstance(
   actualServerInstanceUuid: string,
 ): User {
   if (!user.serverInstanceUuid) {
-    throw new Error("当前用户未绑定服务器实例 UUID，请重新登录");
+    throw new Error(
+      "The current user has no bound server instance UUID. Please sign in again.",
+    );
   }
 
   const tokenIssuer = parseJwtIssuer(user.token);
   if (tokenIssuer && tokenIssuer !== user.serverInstanceUuid) {
     throw new Error(
-      `本地账号绑定的服务器实例(${user.serverInstanceUuid})与当前令牌 issuer(${tokenIssuer})不一致`,
+      `The local account server instance (${user.serverInstanceUuid}) does not match the current token issuer (${tokenIssuer})`,
     );
   }
 
   if (tokenIssuer && tokenIssuer !== actualServerInstanceUuid) {
     throw new Error(
-      `当前令牌 issuer(${tokenIssuer})与服务端返回实例(${actualServerInstanceUuid})不一致`,
+      `The current token issuer (${tokenIssuer}) does not match the server instance returned by the server (${actualServerInstanceUuid})`,
     );
   }
 
   if (user.serverInstanceUuid !== actualServerInstanceUuid) {
     throw new Error(
-      `当前账号绑定的服务器实例(${user.serverInstanceUuid})与目标服务端实例(${actualServerInstanceUuid})不一致`,
+      `The current account server instance (${user.serverInstanceUuid}) does not match the target server instance (${actualServerInstanceUuid})`,
     );
   }
 
@@ -310,7 +311,7 @@ async function createSyncLog(
   try {
     await createSyncLogRecord(sessionId, userUuid);
   } catch (error) {
-    log.warn(`写入同步日志失败（create）：${formatError(error)}`);
+    log.warn(`Failed to create sync log: ${formatError(error)}`);
   }
 }
 
@@ -326,7 +327,7 @@ async function finalizeSyncLog(
   try {
     await finalizeSyncLogRecord(sessionId, status, summary, errorText);
   } catch (error) {
-    log.warn(`写入同步日志失败（finalize）：${formatError(error)}`);
+    log.warn(`Failed to finalize sync log: ${formatError(error)}`);
   }
 }
 
@@ -375,7 +376,7 @@ const runSyncPrerequisites = async (
               autoCancel: true,
             });
           }
-          log.info("本地用户名和状态已同步更新。");
+          log.info("Local username and status have been updated.");
         })();
       },
     );
@@ -397,7 +398,9 @@ const runSyncPrerequisites = async (
     // 校验服务端兼容性（协议/最低客户端版本）
     setSyncMessage(t("sync.verifyingServer"));
     if (!user.serverAddress) {
-      throw new Error("服务器地址未配置，无法校验兼容性");
+      throw new Error(
+        "Server address is not configured; unable to check compatibility",
+      );
     }
     const compatPayload: ClientCompatibilityRequest = {
       app_version: clientInfoDto.app_version,
@@ -426,10 +429,10 @@ const runSyncPrerequisites = async (
         compatResp.code === SYNC_PROTOCOL_MISMATCH_CODE
       ) {
         throw new Error(
-          `客户端与服务端不兼容：${compatResp.message} (code=${compatResp.code})`,
+          `Client and server are incompatible: ${compatResp.message} (code=${compatResp.code})`,
         );
       }
-      throw new Error(`兼容性检查失败: ${compatResp.message}`);
+      throw new Error(`Compatibility check failed: ${compatResp.message}`);
     }
 
     emitSyncEvent(ObservabilityEvent.SyncCompatCheckPassed, {
@@ -481,7 +484,9 @@ const handleAccountDeletedOnServer = async (
     setSyncMessage(t("sync.accountDeletedCleanupDone"));
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);
-    log.error(`服务器删除账号，本地清理失败: ${errMsg}`);
+    log.error(
+      `Account was deleted on the server, but local cleanup failed: ${errMsg}`,
+    );
     setSyncMessage(t("sync.accountDeletedCleanupFailed", { error: errMsg }));
   }
 };
@@ -513,7 +518,9 @@ const handleAccountDisabledOnServer = async (
     setSyncMessage(t("sync.accountDisabledSignedOut"));
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);
-    log.error(`服务器禁用账号，本地登出失败: ${errMsg}`);
+    log.error(
+      `Account was disabled on the server, but local sign-out failed: ${errMsg}`,
+    );
     setSyncMessage(t("sync.accountDisabledSignoutFailed", { error: errMsg }));
   }
 };
@@ -545,7 +552,7 @@ const handleTokenExpiredOnServer = async (
     setSyncMessage(t("sync.tokenExpiredSignedOut"));
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);
-    log.error(`令牌过期，本地登出失败: ${errMsg}`);
+    log.error(`Token expired, but local sign-out failed: ${errMsg}`);
     setSyncMessage(t("sync.tokenExpiredSignoutFailed", { error: errMsg }));
   }
 };
@@ -569,7 +576,7 @@ async function sendDataInChunks<T>(
   chunkSize: number,
 ) {
   if (data.length === 0) {
-    log.info(`[同步] 无需同步数据: ${dataType}`);
+    log.info(`[Sync] No data to sync: ${dataType}`);
     return;
   }
   const totalChunks = Math.ceil(data.length / chunkSize);
@@ -601,7 +608,7 @@ async function sendDataInChunks<T>(
         );
         if (!resp.success) {
           throw new Error(
-            `分块提交失败: ${resp.code || "UNKNOWN"} ${resp.message || ""}`.trim(),
+            `Chunk submission failed: ${resp.code || "UNKNOWN"} ${resp.message || ""}`.trim(),
           );
         }
         break;
@@ -609,7 +616,7 @@ async function sendDataInChunks<T>(
         attempt += 1;
         const backoff = 300 * attempt;
         log.warn(
-          `发送分块失败，正在重试(${attempt}/${maxRetries})，等待 ${backoff}ms: ${String(err)}`,
+          `Failed to send chunk, retrying (${attempt}/${maxRetries}) after ${backoff}ms: ${String(err)}`,
         );
         if (attempt >= maxRetries) {
           throw err;
@@ -660,7 +667,7 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
       const entries = await readDir(iconsDir);
       localIcons = entries.map((entry) => entry.name).filter(Boolean);
     } catch (e) {
-      log.warn(`扫描本地图标目录失败: ${String(e)}。`);
+      log.warn(`Failed to scan local icons directory: ${String(e)}`);
     }
 
     // 3. 开始同步会话
@@ -695,7 +702,7 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
         );
         return;
       }
-      throw new Error(`开启同步会话失败: ${startResponse.message}`);
+      throw new Error(`Failed to start sync session: ${startResponse.message}`);
     }
     syncUser = ensureExpectedServerInstance(
       syncUser,
@@ -709,7 +716,7 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
       startResponse.data.suggested_chunk_size > 0
     ) {
       chunkSize = startResponse.data.suggested_chunk_size;
-      log.info(`采用服务器建议的分块大小: ${chunkSize}`);
+      log.info(`Using server-recommended chunk size: ${chunkSize}`);
     }
 
     // 4. 分块发送各类数据
@@ -717,7 +724,7 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
     const localSyncData = localSyncDataResponse.data;
 
     if (!localSyncData) {
-      throw new Error("收集本地同步数据失败");
+      throw new Error("Failed to collect local sync data");
     }
 
     const dataToSend = [
@@ -757,7 +764,7 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
     } catch (err) {
       // 记录原始错误，便于排查 server/解析问题
       const errText = formatError(err);
-      log.error(`sync_complete 调用失败: ${errText}`);
+      log.error(`sync_complete call failed: ${errText}`);
       throw err;
     }
 
@@ -786,7 +793,7 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
         );
         return;
       }
-      throw new Error(`完成同步失败: ${completeResponse.message}`);
+      throw new Error(`Failed to complete sync: ${completeResponse.message}`);
     }
 
     const serverData = completeResponse.data;
@@ -812,7 +819,7 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
     }
 
     incrementDataVersion();
-    const summaryText = `同步完成：分组${serverData.website_groups_count}，网站${serverData.websites_count}，搜索引擎${serverData.search_engines_count}，已上传图标${serverData.icons_to_upload.length}，已下载图标${serverData.icons_to_download.length}`;
+    const summaryText = `Sync completed: groups ${serverData.website_groups_count}, websites ${serverData.websites_count}, search engines ${serverData.search_engines_count}, icons uploaded ${serverData.icons_to_upload.length}, icons downloaded ${serverData.icons_to_download.length}`;
     // UI 仅展示简洁提示，详细信息写入日志
     setSyncMessage(t("sync.syncSuccess"));
     if (currentSessionId) {
@@ -909,10 +916,12 @@ export async function getLastSyncRevision(userUuid: string): Promise<number> {
     if (typeof response.data?.lastSyncedRev === "number") {
       return response.data.lastSyncedRev;
     }
-    log.info(`用户 ${userUuid} 尚未有同步 rev 记录，默认返回 0。`);
+    log.info(
+      `No sync revision record exists for user ${userUuid}; returning 0 by default.`,
+    );
     return 0;
   } catch (error) {
-    log.error(`查询 last_synced_rev 失败: ${String(error)}`);
+    log.error(`Failed to query last_synced_rev: ${String(error)}`);
     return 0;
   }
 }

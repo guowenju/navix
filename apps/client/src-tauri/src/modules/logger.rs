@@ -2,11 +2,18 @@ use log::LevelFilter;
 use tauri_plugin_log::{Target, TargetKind};
 
 pub fn init(app: &tauri::App) -> tauri::Result<()> {
+    #[cfg(debug_assertions)]
+    let file_target = TargetKind::Folder {
+        path: crate::utils::storage::root_dir(app.handle()).join("logs"),
+        file_name: None,
+    };
+    #[cfg(not(debug_assertions))]
+    let file_target = TargetKind::LogDir { file_name: None };
     let log_plugin = tauri_plugin_log::Builder::new()
         .timezone_strategy(tauri_plugin_log::TimezoneStrategy::UseLocal)
         .targets([
             Target::new(TargetKind::Stdout),
-            Target::new(TargetKind::LogDir { file_name: None }),
+            Target::new(file_target),
             Target::new(TargetKind::Webview),
         ])
         .level(LevelFilter::Info)

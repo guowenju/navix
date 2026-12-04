@@ -1,13 +1,10 @@
-use crate::types::{APP_CONFIG_DIR, APP_DATA_DIR, HOME_VUST_DIR};
+use crate::types::APP_DATA_DIR;
 use crate::utils::app_data_dir_path;
+use crate::utils::storage;
 use std::fmt;
 use std::path::PathBuf;
-use tauri::Manager;
 
-#[cfg(debug_assertions)]
-const DATABASE_FILE: &str = "navix-dev.db";
-
-#[cfg(not(debug_assertions))]
+/// 数据库文件名
 const DATABASE_FILE: &str = "navix.db";
 
 #[derive(Debug, Clone, Copy)]
@@ -33,12 +30,7 @@ pub fn database_file_path(app: &tauri::App) -> PathBuf {
 }
 
 pub fn database_file_path_from_handle(app_handle: &tauri::AppHandle) -> PathBuf {
-    app_handle
-        .path()
-        .home_dir()
-        .expect("failed to get home dir")
-        .join(HOME_VUST_DIR)
-        .join(APP_CONFIG_DIR)
+    storage::root_dir(app_handle)
         .join(APP_DATA_DIR)
         .join(DATABASE_FILE)
 }

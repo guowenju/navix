@@ -10,7 +10,6 @@ use shared_rs::dto::telemetry::LogLevel;
 use std::collections::BTreeMap;
 use tauri::Manager;
 use tauri::RunEvent;
-use tauri_plugin_autostart::MacosLauncher;
 
 fn close_db_pool(app: &tauri::AppHandle) {
     let trace_id = crate::modules::telemetry::ensure_trace_id();
@@ -41,14 +40,35 @@ fn close_db_pool(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    #[allow(unused_mut)]
+    let mut window_state = tauri_plugin_window_state::Builder::new();
+    #[cfg(debug_assertions)]
+    {
+        context.config_mut().identifier.push_str(".dev");
+        for window in &mut context.config_mut().app.windows {
+            window.create = false;
+        }
+        let root = utils::storage::development_root();
+        std::fs::create_dir_all(&root).expect("Failed to create development data directory");
+        window_state = window_state.with_filename(
+            root.join(".window-state.json")
+                .to_string_lossy()
+                .into_owned(),
+        );
+    }
+    #[allow(unused_mut)]
+    let mut autostart = tauri_plugin_autostart::Builder::new();
+    #[cfg(debug_assertions)]
+    {
+        autostart = autostart.app_name("Navix Dev");
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_http::init())
-        .plugin(tauri_plugin_autostart::init(
-            MacosLauncher::LaunchAgent,
-            None,
-        ))
-        .plugin(tauri_plugin_window_state::Builder::new().build())
+        .plugin(autostart.build())
+        .plugin(window_state.build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -66,11 +86,27 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_fs::init())
         .setup(|app| {
+            #[cfg(debug_assertions)]
+            {
+                use tauri_plugin_fs::FsExt;
+                let root = utils::storage::root_dir(app.handle());
+                app.fs_scope().allow_directory(&root, true)?;
+                app.asset_protocol_scope().allow_directory(&root, true)?;
+                for window in &app.config().app.windows {
+                    let builder = tauri::WebviewWindowBuilder::from_config(app, window)?
+                        .data_directory(root.join("webview").join(&window.label));
+                    // WKWebView 不支持指定目录；macOS 14+ 使用独立存储标识。
+                    #[cfg(target_os = "macos")]
+                    let builder = builder.data_store_identifier(*b"navix-dev-store1");
+                    builder.build()?;
+                }
+            }
             init::setup(app);
             init::manage(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            utils::storage::get_storage_paths,
             invokes::metadata::fetch_website_metadata,
             invokes::metadata::save_uploaded_icon,
             invokes::bookmark_parser::bookmark_parser,
@@ -111,7 +147,7 @@ pub fn run() {
             invokes::sync::download_icon,
             invokes::browser::detect_installed_browsers,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
             if let RunEvent::Exit = event {

@@ -1,16 +1,10 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import styled from "styled-components";
 import { GlobalStyle } from "@/styles/GlobalStyles";
 import { darkTheme } from "@/styles/themes";
 import { ThemeProvider } from "styled-components";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import {
-  HOME_VUST_DIR,
-  APP_CONFIG_DIR,
-  APP_DATA_DIR,
-  APP_DATABASE_FILE,
-  APP_DEV_DATABASE_FILE,
-} from "@/constants";
+import { getStoragePaths } from "@/utils/fs";
 
 const ErrorContainer = styled.div`
   display: flex;
@@ -74,9 +68,20 @@ interface InitializationErrorProps {
 
 const InitializationError: React.FC<InitializationErrorProps> = ({ error }) => {
   const isMigrationError = error.message.includes("migration");
-  const dbFileName = import.meta.env.PROD
-    ? APP_DATABASE_FILE
-    : APP_DEV_DATABASE_FILE;
+  const [databasePath, setDatabasePath] = useState<string>();
+
+  // 从后端获取实际位置，避免错误提示引导用户删除另一环境的数据。
+  useEffect(() => {
+    let active = true;
+    void getStoragePaths()
+      .then((paths) => {
+        if (active) setDatabasePath(paths.databaseFile);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleExit = () => {
     void getCurrentWindow().close();
@@ -85,20 +90,24 @@ const InitializationError: React.FC<InitializationErrorProps> = ({ error }) => {
   return (
     <ThemeProvider theme={darkTheme}>
       <GlobalStyle />
-      <ErrorContainer>
-        <ErrorTitle>应用初始化失败</ErrorTitle>
+      <ErrorContainer data-page="initialization-error">
+        <ErrorTitle>Application initialization failed</ErrorTitle>
         <ErrorMessage>
-          应用启动过程中发生了无法自动恢复的严重错误，请尝试重新启动应用。
+          An unrecoverable error occurred during startup. Please restart the
+          application.
         </ErrorMessage>
 
         {isMigrationError && (
           <>
             <ErrorMessage>
               <br />
-              最简单的处理方式是删除旧数据库文件，应用下次启动时会自动重建。
+              You can delete the old database file. The application will
+              recreate it on the next startup.
               <br />
             </ErrorMessage>
-            <CodeBlock>{`数据库文件路径: ~/${HOME_VUST_DIR}/${APP_CONFIG_DIR}/${APP_DATA_DIR}/${dbFileName}`}</CodeBlock>
+            {databasePath && (
+              <CodeBlock data-slot="database-path">{`Database file path: ${databasePath}`}</CodeBlock>
+            )}
           </>
         )}
 
@@ -109,7 +118,7 @@ const InitializationError: React.FC<InitializationErrorProps> = ({ error }) => {
               color: darkTheme.colors.textSecondary,
             }}
           >
-            点击查看详细错误信息
+            Click to view error details
           </summary>
           <CodeBlock
             style={{
@@ -123,7 +132,7 @@ const InitializationError: React.FC<InitializationErrorProps> = ({ error }) => {
           </CodeBlock>
         </details>
 
-        <ExitButton onClick={handleExit}>退出应用</ExitButton>
+        <ExitButton onClick={handleExit}>Exit application</ExitButton>
       </ErrorContainer>
     </ThemeProvider>
   );

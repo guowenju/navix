@@ -1,10 +1,10 @@
-use crate::types::{APP_CONFIG_DIR, HOME_VUST_DIR};
+use crate::utils::storage;
 use log::{error, info, warn};
 use scraper::{Html, Selector};
 use sha2::{Digest, Sha256};
 use std::fs::{self, create_dir_all};
 use std::path::PathBuf;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tauri_plugin_http::reqwest::{Client, StatusCode, header};
 use url::Url;
 
@@ -281,13 +281,7 @@ async fn download_favicon(
     let file_name = format!("{}.{}", &hash_hex[..16], extension);
 
     // 保存文件
-    let icons_dir = app
-        .path()
-        .home_dir()
-        .unwrap()
-        .join(HOME_VUST_DIR)
-        .join(APP_CONFIG_DIR)
-        .join("icons");
+    let icons_dir = storage::root_dir(app).join("icons");
     if !icons_dir.exists() {
         create_dir_all(&icons_dir).map_err(|e| e.to_string())?;
     }
@@ -349,10 +343,10 @@ fn get_extension_from_url(url: &str) -> Option<&'static str> {
 /// 这可以防止文件名冲突和重复存储相同内容的图片。
 #[tauri::command]
 pub async fn save_uploaded_icon(app: AppHandle, path: PathBuf) -> Result<String, String> {
-    info!("正在处理上传的图标: {path:?}");
+    info!("Processing uploaded icon: {path:?}");
 
     // 读取文件内容
-    let bytes = fs::read(&path).map_err(|e| format!("读取上传的文件失败: {e}"))?;
+    let bytes = fs::read(&path).map_err(|e| format!("Failed to read uploaded file: {e}"))?;
 
     // 计算文件内容的哈希值
     let mut hasher = Sha256::new();
@@ -370,13 +364,7 @@ pub async fn save_uploaded_icon(app: AppHandle, path: PathBuf) -> Result<String,
     let file_name = format!("{}.{}", &hash_hex[..16], extension);
 
     // 4. 获取应用图标目录的路径
-    let icons_dir = app
-        .path()
-        .home_dir()
-        .unwrap()
-        .join(HOME_VUST_DIR)
-        .join(APP_CONFIG_DIR)
-        .join("icons");
+    let icons_dir = storage::root_dir(&app).join("icons");
     if !icons_dir.exists() {
         create_dir_all(&icons_dir).map_err(|e| e.to_string())?;
     }
@@ -386,9 +374,9 @@ pub async fn save_uploaded_icon(app: AppHandle, path: PathBuf) -> Result<String,
     // 如果文件不存在，则写入文件
     if !file_path.exists() {
         fs::write(&file_path, &bytes).map_err(|e| e.to_string())?;
-        info!("已保存新的上传图标: {file_name}");
+        info!("Saved new uploaded icon: {file_name}");
     } else {
-        info!("上传的图标已存在，跳过写入: {file_name}");
+        info!("Uploaded icon already exists, skipping write: {file_name}");
     }
 
     // 只返回文件名字符串

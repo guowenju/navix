@@ -1,18 +1,18 @@
 use crate::modules::telemetry;
 use crate::types::{
-    APP_CONFIG_DIR, HOME_VUST_DIR,
     session::{CurrentUserPayload, User},
     sync::{
         ApiResponse, ClientCompatibilityRequest, ClientInfoDto, ClientSyncDataChunk,
         ClientSyncPayload, CompatibilityInfo, ServerSyncData, StartSyncResponse,
     },
 };
+use crate::utils::storage;
 
 use shared_rs::dto::telemetry::LogLevel;
 use std::path::PathBuf;
 use std::time::Duration;
 use std::{collections::BTreeMap, fs, io::Write};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_http::reqwest::{
     Client,
     header::{HeaderName, HeaderValue},
@@ -80,9 +80,9 @@ pub async fn check_server_compatibility(
             let text = res
                 .text()
                 .await
-                .map_err(|e| format!("读取响应体失败: {e}"))?;
+                .map_err(|e| format!("Failed to read response body: {e}"))?;
             let parsed = serde_json::from_str::<ApiResponse<CompatibilityInfo>>(&text)
-                .map_err(|e| format!("解析兼容性响应失败: {e}"))?;
+                .map_err(|e| format!("Failed to parse compatibility response: {e}"))?;
             if parsed.success {
                 emit_client_event(
                     "sync.compat.check.passed",
@@ -122,7 +122,7 @@ pub async fn check_server_compatibility(
                 "check_server_compatibility",
                 BTreeMap::from([("reason".to_string(), "request_failed".to_string())]),
             );
-            Err(format!("请求服务器兼容性失败: {e}"))
+            Err(format!("Failed to request server compatibility: {e}"))
         }
     }
 }
@@ -154,7 +154,10 @@ pub async fn check_token_and_user(
             telemetry::capture_trace_id_from_response(&res);
             if !res.status().is_success() {
                 let status = res.status();
-                let error_text = res.text().await.unwrap_or_else(|_| "无法读取响应体".into());
+                let error_text = res
+                    .text()
+                    .await
+                    .unwrap_or_else(|_| "Unable to read response body".into());
 
                 emit_client_event(
                     "auth.token.verify.failed",
@@ -178,11 +181,12 @@ pub async fn check_token_and_user(
                             .data
                             .as_ref()
                             .is_some_and(|payload| client_info.username != payload.username);
-                        let current_user_payload =
-                            resp.data.expect("校验 JWT 接口响应中缺少用户数据！");
+                        let current_user_payload = resp
+                            .data
+                            .expect("JWT validation response is missing user data");
                         if username_changed {
                             app.emit_to("main", "user-rename", current_user_payload)
-                                .expect("发送用户名变更事件失败！");
+                                .expect("Failed to emit username change event");
                         }
 
                         if let Some(trace) = resp.trace_id.clone() {
@@ -221,7 +225,7 @@ pub async fn check_token_and_user(
                         "check_token_and_user",
                         BTreeMap::from([("reason".to_string(), "deserialize_failed".to_string())]),
                     );
-                    Err(format!("解析响应失败: {e}"))
+                    Err(format!("Failed to parse response: {e}"))
                 }
             }
         }
@@ -236,7 +240,7 @@ pub async fn check_token_and_user(
                     ("message".to_string(), e.to_string()),
                 ]),
             );
-            Err("连接同步服务器失败!".to_string())
+            Err("Failed to connect to sync server".to_string())
         }
     }
 }
@@ -439,12 +443,14 @@ pub async fn upload_icon(
 
     let server_address = user
         .server_address
-        .ok_or_else(|| "服务器地址未配置".to_string())?;
-    let token = user.token.ok_or_else(|| "用户认证token丢失".to_string())?;
+        .ok_or_else(|| "Server address is not configured".to_string())?;
+    let token = user
+        .token
+        .ok_or_else(|| "User authentication token is missing".to_string())?;
 
     let upload_url = format!("{server_address}/api/v1/icons/upload");
 
-    let file_contents = fs::read(&file_path).map_err(|e| format!("读取文件失败: {e}"))?;
+    let file_contents = fs::read(&file_path).map_err(|e| format!("Failed to read file: {e}"))?;
 
     let part = Part::bytes(file_contents).file_name(file_name.clone());
     let form = Form::new().part("icon", part);
@@ -455,7 +461,7 @@ pub async fn upload_icon(
         .multipart(form)
         .send()
         .await
-        .map_err(|e| format!("上传请求失败: {e}"))?;
+        .map_err(|e| format!("Upload request failed: {e}"))?;
     telemetry::capture_trace_id_from_response(&response);
     let response_status = response.status().as_u16();
 
@@ -476,7 +482,7 @@ pub async fn upload_icon(
         let error_text = response
             .text()
             .await
-            .unwrap_or_else(|_| "无法读取错误响应".into());
+            .unwrap_or_else(|_| "Unable to read error response".into());
         emit_client_event(
             "api.request.completed",
             LogLevel::Warn,
@@ -488,7 +494,7 @@ pub async fn upload_icon(
                 ("message".to_string(), error_text.clone()),
             ]),
         );
-        Err(format!("服务器返回错误: {error_text}"))
+        Err(format!("Server returned an error: {error_text}"))
     }
 }
 
@@ -504,19 +510,15 @@ pub async fn download_icon(
 
     let server_address = user
         .server_address
-        .ok_or_else(|| "服务器地址未配置".to_string())?;
-    let token = user.token.ok_or_else(|| "用户认证token丢失".to_string())?;
+        .ok_or_else(|| "Server address is not configured".to_string())?;
+    let token = user
+        .token
+        .ok_or_else(|| "User authentication token is missing".to_string())?;
     let user_uuid = user.uuid;
 
     let download_url = format!("{server_address}/api/v1/icons/download/{user_uuid}/{file_name}");
 
-    let icons_dir = app_handle
-        .path()
-        .home_dir()
-        .unwrap()
-        .join(HOME_VUST_DIR)
-        .join(APP_CONFIG_DIR)
-        .join("icons");
+    let icons_dir = storage::root_dir(&app_handle).join("icons");
 
     if !icons_dir.exists() {
         fs::create_dir_all(&icons_dir).map_err(|e| e.to_string())?;
@@ -528,7 +530,7 @@ pub async fn download_icon(
         .bearer_auth(token)
         .send()
         .await
-        .map_err(|e| format!("下载请求失败: {e}"))?;
+        .map_err(|e| format!("Download request failed: {e}"))?;
     telemetry::capture_trace_id_from_response(&response);
     let response_status = response.status().as_u16();
 
@@ -552,7 +554,7 @@ pub async fn download_icon(
         let error_text = response
             .text()
             .await
-            .unwrap_or_else(|_| "无法读取错误响应".into());
+            .unwrap_or_else(|_| "Unable to read error response".into());
         emit_client_event(
             "api.request.completed",
             LogLevel::Warn,
@@ -563,6 +565,6 @@ pub async fn download_icon(
                 ("message".to_string(), error_text.clone()),
             ]),
         );
-        Err(format!("服务器返回错误: {error_text}"))
+        Err(format!("Server returned an error: {error_text}"))
     }
 }

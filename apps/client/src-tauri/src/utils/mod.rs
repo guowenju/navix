@@ -1,21 +1,18 @@
-use crate::types::{APP_CONFIG_DIR, APP_DATA_DIR, HOME_VUST_DIR};
+pub mod storage;
+
+use crate::types::APP_DATA_DIR;
 use std::{path::PathBuf, str::FromStr};
-use tauri::Manager;
 
 use std::collections::HashMap;
 use std::time::Duration;
 use tauri_plugin_http::reqwest::{Client, header};
 
-/// 获取应用配置目录路径 `~/.vust/navix`
+/// 获取当前环境的配置目录，开发环境使用仓库内 target/navix。
 pub fn app_config_dir_path(app: &tauri::App) -> PathBuf {
-    app.path()
-        .home_dir()
-        .unwrap()
-        .join(HOME_VUST_DIR)
-        .join(APP_CONFIG_DIR)
+    storage::root_dir(app.handle())
 }
 
-/// 获取应用数据目录路径 `~/.vust/navix/data`
+/// 获取当前环境的数据目录，位于配置根目录的 data 子目录。
 pub fn app_data_dir_path(app: &tauri::App) -> PathBuf {
     app_config_dir_path(app).join(APP_DATA_DIR)
 }
@@ -118,7 +115,8 @@ pub fn build_http_client(http_config: HttpClientConfig) -> Result<Client, String
     if let Some(token) = http_config.token {
         headers.insert(
             header::AUTHORIZATION,
-            header::HeaderValue::from_str(&token).map_err(|e| format!("无效的 token 格式: {e}"))?,
+            header::HeaderValue::from_str(&token)
+                .map_err(|e| format!("Invalid token format: {e}"))?,
         );
     }
 
@@ -126,9 +124,9 @@ pub fn build_http_client(http_config: HttpClientConfig) -> Result<Client, String
     if let Some(custom_headers) = http_config.headers {
         for (key, value) in custom_headers {
             let name = header::HeaderName::from_str(&key)
-                .map_err(|e| format!("无效的 header 名称 `{key}`: {e}"))?;
+                .map_err(|e| format!("Invalid header name `{key}`: {e}"))?;
             let val = header::HeaderValue::from_str(&value)
-                .map_err(|e| format!("无效的 header 值 `{value}`: {e}"))?;
+                .map_err(|e| format!("Invalid header value `{value}`: {e}"))?;
             headers.insert(name, val);
         }
     }
@@ -142,5 +140,5 @@ pub fn build_http_client(http_config: HttpClientConfig) -> Result<Client, String
         .timeout(timeout)
         .danger_accept_invalid_certs(true)
         .build()
-        .map_err(|e| format!("构建 HTTP 客户端失败: {e}"))
+        .map_err(|e| format!("Failed to build HTTP client: {e}"))
 }

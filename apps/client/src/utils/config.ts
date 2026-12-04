@@ -1,14 +1,11 @@
 import {
-  BaseDirectory,
   exists,
   readTextFile,
   writeTextFile,
   mkdir,
 } from "@tauri-apps/plugin-fs";
-import { join } from "@tauri-apps/api/path";
 import { log, toErrorMessage } from "./logger";
-import { APP_CONFIG_FILE, APP_DEV_CONFIG_FILE } from "@/constants";
-import { getAppConfigDir } from "./fs";
+import { getAppConfigDir, getStoragePaths } from "./fs";
 
 // 定义浏览器类型
 export type Browser = "default" | "chrome" | "msedge" | "firefox";
@@ -26,19 +23,9 @@ interface AppConfig {
   [key: string]: unknown;
 }
 
-/**
- * 返回应用配置文件（config.json）的完整路径。
- * 当前项目将配置目录自定义为 `~/.vust/navix`，因此需要根据环境选择对应的配置文件：
- * - 生产环境：使用 `config.json`
- * - 开发环境：使用 `config.dev.json`
- * 如果改用 `appConfigDir`（由 identifier 自动隔离环境目录），
- * 则无需在文件名层面区分开发与生产配置。
- */
+/** 获取后端确定的当前环境配置文件路径。 */
 async function getAppConfigFile(): Promise<string> {
-  return await join(
-    await getAppConfigDir(),
-    import.meta.env.PROD ? APP_CONFIG_FILE : APP_DEV_CONFIG_FILE,
-  );
+  return (await getStoragePaths()).configFile;
 }
 
 /**
@@ -60,7 +47,7 @@ async function readConfig(): Promise<AppConfig> {
     }
   } catch (error) {
     log.error(
-      `读取或解析配置文件失败: ${configFile}, 错误: ${toErrorMessage(error)}`,
+      `Failed to read or parse config file: ${configFile}, error: ${toErrorMessage(error)}`,
     );
   }
   return {}; // 如果文件不存在或发生错误，返回一个空配置对象
@@ -77,16 +64,15 @@ async function writeConfig(config: AppConfig): Promise<void> {
     // 确保目录存在
     if (!(await exists(configDir))) {
       await mkdir(configDir, {
-        baseDir: BaseDirectory.Home,
         recursive: true,
       });
     }
     // 写入文件
     await writeTextFile(configFile, JSON.stringify(config, null, 2));
-    log.debug(`配置已成功写入: ${configFile}`);
+    log.debug(`Config saved successfully: ${configFile}`);
   } catch (error) {
     log.error(
-      `写入配置文件失败: ${configFile}, 错误: ${toErrorMessage(error)}`,
+      `Failed to write config file: ${configFile}, error: ${toErrorMessage(error)}`,
     );
   }
 }

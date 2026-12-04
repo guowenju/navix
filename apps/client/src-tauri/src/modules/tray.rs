@@ -7,7 +7,7 @@ use tauri::{
 };
 
 use crate::modules::telemetry;
-use crate::types::{APP_CONFIG_DIR, APP_CONFIG_FILE, HOME_VUST_DIR};
+use crate::utils::storage;
 use serde::Deserialize;
 use shared_rs::dto::telemetry::LogLevel;
 use std::fs;
@@ -25,13 +25,7 @@ fn default_bool_false() -> bool {
 }
 
 fn read_config(app_handle: &AppHandle) -> AppConfig {
-    let config_path = app_handle
-        .path()
-        .home_dir()
-        .expect("failed to get app config dir")
-        .join(HOME_VUST_DIR)
-        .join(APP_CONFIG_DIR)
-        .join(APP_CONFIG_FILE);
+    let config_path = storage::config_file(app_handle);
 
     if config_path.exists()
         && let Ok(content) = fs::read_to_string(config_path)
@@ -129,11 +123,14 @@ pub fn create(app: &mut tauri::App) -> tauri::Result<()> {
                 } => {
                     let app = tray.app_handle();
                     if let Some(window) = app.get_webview_window("main") {
-                        if window.is_minimized().expect("获取窗口最小化状态失败") {
-                            window.unminimize().expect("取消最小化窗口失败");
+                        if window
+                            .is_minimized()
+                            .expect("Failed to get window minimized state")
+                        {
+                            window.unminimize().expect("Failed to unminimize window");
                         }
-                        window.show().expect("显示窗口失败");
-                        window.set_focus().expect("聚焦窗口失败");
+                        window.show().expect("Failed to show window");
+                        window.set_focus().expect("Failed to focus window");
                     }
                 }
                 _ => {
