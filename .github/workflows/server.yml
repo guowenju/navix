@@ -17,7 +17,16 @@ on:
 
 jobs:
   publish-server:
+    name: Publish server (${{ matrix.libc }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - libc: gnu
+            target: x86_64-unknown-linux-gnu
+          - libc: musl
+            target: x86_64-unknown-linux-musl
     permissions:
       contents: write
     env:
@@ -51,6 +60,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y pkg-config libssl-dev libsqlite3-dev
 
+      - name: Install musl dependencies
+        if: matrix.libc == 'musl'
+        run: sudo apt-get install -y musl-tools cmake
+
       - name: Install pnpm
         uses: pnpm/action-setup@v5
         with:
@@ -65,11 +78,13 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
         with:
-          key: server-ubuntu-latest
+          key: server-${{ matrix.target }}
           workspaces: |
             . -> target
 
@@ -80,23 +95,37 @@ jobs:
         run: pnpm --dir apps/server/web web:build
 
       - name: Build server binary
-        run: cargo build --locked --release -p navix-server
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
+        run: cargo build --locked --release -p navix-server --target ${{ matrix.target }}
 
       - name: Build Debian package
-        run: bash apps/server/scripts/build_deb.sh
+        if: matrix.libc == 'gnu'
+        run: |
+          mkdir -p target/release
+          cp "target/${{ matrix.target }}/release/navix-server" target/release/navix-server
+          bash apps/server/scripts/build_deb.sh
 
       - name: Prepare release assets
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp target/release/navix-server "dist/navix-server"
-          tar -C dist -czf "dist/navix-server-${{ inputs.version }}-linux-amd64.tar.gz" "navix-server"
-          cp "target/navix-server_${{ inputs.version }}_amd64.deb" "dist/"
+          cp "target/${{ matrix.target }}/release/navix-server" "dist/navix-server"
+          tar -C dist -czf "dist/navix-server-${{ inputs.version }}-linux-amd64-${{ matrix.libc }}.tar.gz" "navix-server"
+          if [ "${{ matrix.libc }}" = "gnu" ]; then
+            cp "target/navix-server_${{ inputs.version }}_amd64.deb" "dist/"
+          fi
 
       - name: Upload server assets
+        shell: bash
         run: |
+          set -euo pipefail
+          assets=("dist/navix-server-${{ inputs.version }}-linux-amd64-${{ matrix.libc }}.tar.gz")
+          if [ "${{ matrix.libc }}" = "gnu" ]; then
+            assets+=("dist/navix-server_${{ inputs.version }}_amd64.deb")
+          fi
           gh release upload "${{ inputs.release_tag }}" \
-            "dist/navix-server-${{ inputs.version }}-linux-amd64.tar.gz" \
-            "dist/navix-server_${{ inputs.version }}_amd64.deb" \
+            "${assets[@]}" \
             --clobber
