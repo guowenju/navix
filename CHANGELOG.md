@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 为 Web 端控制中心的「偏好设置」和「管理分组」菜单补齐图标，与其他菜单项保持一致。
+
 ## [0.5.0](https://github.com/guowenju/navix/compare/0.4.1...0.5.0) - 2026-12-04
 
 ### Added

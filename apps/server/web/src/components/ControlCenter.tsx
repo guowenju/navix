@@ -454,9 +454,10 @@ const ControlCenter = ({
             viewBox="0 0 24 24"
             fill="none"
             className={styles.controlCenterMenuIcon}
+            aria-hidden="true"
           >
             <path
-              d="M4 7h10M17 7h3M10 17H4M20 17h-7M14 7a2 2 0 1 0 0 0ZM10 17a2 2 0 1 0 0 0Z"
+              d="M4 7h9m4 0h3M4 17h3m4 0h9M13 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM7 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0Z"
               stroke="currentColor"
               strokeWidth="1.8"
               strokeLinecap="round"
@@ -817,7 +818,12 @@ const ControlCenter = ({
                       disabled={groupBusy}
                       onClick={() => onSelectSection("preferences")}
                     >
-                      {item.label}
+                      <span className={styles.controlCenterMenuLabel}>
+                        {item.icon}
+                        <span className={styles.controlCenterMenuTitle}>
+                          {item.label}
+                        </span>
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -828,7 +834,25 @@ const ControlCenter = ({
                       disabled={groupBusy}
                       onClick={() => onSelectSection("groups")}
                     >
-                      {t("groups.manage")}
+                      <span className={styles.controlCenterMenuLabel}>
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          className={styles.controlCenterMenuIcon}
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M7 7V5a1 1 0 0 1 1-1h4l2 2h6a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-1M3 9a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span className={styles.controlCenterMenuTitle}>
+                          {t("groups.manage")}
+                        </span>
+                      </span>
                     </button>
                   </div>
                 ) : (
