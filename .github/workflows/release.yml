@@ -89,7 +89,9 @@ jobs:
             flags+=(--prerelease)
           fi
 
-          gh release create "$tag" --title "$name" --notes "See CHANGELOG.md for release notes." "${flags[@]}"
+          gh release create "$tag" --title "$name" \
+            --notes "See [CHANGELOG.md](https://github.com/guowenju/navix/blob/main/CHANGELOG.md) for release notes." \
+            "${flags[@]}"
 
   client:
     needs:
