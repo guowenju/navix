@@ -79,7 +79,13 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: 1.95.0
           targets: ${{ matrix.target }}
+
+      - name: Verify Rust target
+        run: |
+          rustup show active-toolchain
+          rustup target list --installed | grep -Fx '${{ matrix.target }}'
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2

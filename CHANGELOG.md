@@ -4,9 +4,13 @@
 
 ## [Unreleased]
 
+## [0.5.1](https://github.com/guowenju/navix/compare/0.5.0...0.5.1) - 2026-12-09
+
 ### Changed
 
 - 为 Web 端控制中心的「偏好设置」和「管理分组」菜单补齐图标，与其他菜单项保持一致。
+- 更新前端构建与检查工具：Vite `8.4.2`、ESLint `10.16.0`、`eslint-plugin-react-refresh` `0.5.8` 和 `globals` `17.15.0`。
+- 更新图标库 `@iconify/react` 至 `6.0.5`，Node.js 类型定义 `@types/node` 至 `24.19.4`。
 
 ## [0.5.0](https://github.com/guowenju/navix/compare/0.4.1...0.5.0) - 2026-12-04
 
