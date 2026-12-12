@@ -1,4 +1,4 @@
-use crate::db::error::DbError;
+use crate::db::error::{DbCommandResult, DbError};
 use crate::db::pool::DbPool;
 use crate::db::repo::claim_repo;
 use serde::Deserialize;
@@ -14,7 +14,7 @@ pub struct ReassignAnonymousDataPayload {
 pub async fn reassign_anonymous_data_to_user(
     db_pool: State<'_, DbPool>,
     payload: ReassignAnonymousDataPayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     claim_repo::reassign_anonymous_data_to_user(&db_pool.0, &payload.real_user_uuid)
         .await
         .map(|_| ApiResponse::ok("anonymous data reassigned"))

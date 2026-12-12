@@ -4,6 +4,9 @@ use sqlx::sqlite::SqliteError;
 
 pub type DbResult<T> = Result<T, DbError>;
 
+/// 客户端数据库命令的响应，将失败响应装箱后交给 Tauri 序列化。
+pub type DbCommandResult<T> = Result<ApiResponse<T>, Box<ApiResponse<()>>>;
+
 #[derive(Debug)]
 pub enum DbError {
     Busy,
@@ -34,13 +37,14 @@ impl DbError {
         }
     }
 
-    pub fn into_response<T>(self) -> ApiResponse<T> {
-        ApiResponse::failure(
+    /// 将数据库错误转换为 Tauri 命令的失败响应。
+    pub fn into_response(self) -> Box<ApiResponse<()>> {
+        Box::new(ApiResponse::failure(
             AppErrorCode::InternalDbError,
             format!("{}: {}", self.code(), self.message()),
             500,
             None,
-        )
+        ))
     }
 }
 
@@ -70,5 +74,28 @@ impl From<std::io::Error> for DbError {
 impl From<sqlx::migrate::MigrateError> for DbError {
     fn from(value: sqlx::migrate::MigrateError) -> Self {
         Self::Migrate(value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tauri::ipc::InvokeResponse;
+
+    /// 验证装箱后的数据库错误仍通过 Tauri 返回原有的失败响应。
+    #[test]
+    fn boxed_db_error_preserves_invoke_response() {
+        let result: DbCommandResult<()> = Err(DbError::Busy.into_response());
+        let expected = ApiResponse::<()>::failure(
+            AppErrorCode::InternalDbError,
+            "DB.BUSY: database is busy",
+            500,
+            None,
+        );
+
+        let InvokeResponse::Err(error) = InvokeResponse::from(result) else {
+            panic!("数据库错误应通过 Tauri 的失败分支返回");
+        };
+        assert_eq!(error.0, serde_json::to_value(expected).unwrap());
     }
 }

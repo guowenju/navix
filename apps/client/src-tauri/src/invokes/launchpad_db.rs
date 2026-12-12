@@ -1,4 +1,4 @@
-use crate::db::error::DbError;
+use crate::db::error::{DbCommandResult, DbError};
 use crate::db::pool::DbPool;
 use crate::db::repo::launchpad_repo::{
     self, DefaultWebsiteGroupInput, SaveGroupInput, SaveItemInput, SaveSearchEngineInput,
@@ -60,7 +60,7 @@ pub struct LaunchpadData {
 pub async fn get_launchpad_data_record(
     db_pool: State<'_, DbPool>,
     payload: UserUuidPayload,
-) -> Result<ApiResponse<LaunchpadData>, ApiResponse<()>> {
+) -> DbCommandResult<LaunchpadData> {
     let groups = launchpad_repo::get_launchpad_groups(&db_pool.0, &payload.user_uuid).await;
     let items = launchpad_repo::get_launchpad_items(&db_pool.0, &payload.user_uuid).await;
 
@@ -77,7 +77,7 @@ pub async fn get_launchpad_data_record(
 pub async fn get_search_engines_record(
     db_pool: State<'_, DbPool>,
     payload: UserUuidPayload,
-) -> Result<ApiResponse<Vec<serde_json::Value>>, ApiResponse<()>> {
+) -> DbCommandResult<Vec<serde_json::Value>> {
     launchpad_repo::get_search_engines(&db_pool.0, &payload.user_uuid)
         .await
         .map(|data| ApiResponse::success("search engines loaded", data))
@@ -88,7 +88,7 @@ pub async fn get_search_engines_record(
 pub async fn get_default_search_engine_record(
     db_pool: State<'_, DbPool>,
     payload: UserUuidPayload,
-) -> Result<ApiResponse<Option<serde_json::Value>>, ApiResponse<()>> {
+) -> DbCommandResult<Option<serde_json::Value>> {
     launchpad_repo::get_default_search_engine(&db_pool.0, &payload.user_uuid)
         .await
         .map(|data| ApiResponse::success("default search engine loaded", data))
@@ -99,7 +99,7 @@ pub async fn get_default_search_engine_record(
 pub async fn save_website_group(
     db_pool: State<'_, DbPool>,
     payload: SaveGroupInput,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     launchpad_repo::save_group(&db_pool.0, &payload)
         .await
         .map(|_| ApiResponse::ok("group saved"))
@@ -110,7 +110,7 @@ pub async fn save_website_group(
 pub async fn update_website_groups_order(
     db_pool: State<'_, DbPool>,
     payload: OrderPayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     launchpad_repo::update_groups_order(&db_pool.0, &payload.uuids)
         .await
         .map(|_| ApiResponse::ok("group order updated"))
@@ -121,7 +121,7 @@ pub async fn update_website_groups_order(
 pub async fn delete_website_group(
     db_pool: State<'_, DbPool>,
     payload: DeleteGroupPayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     launchpad_repo::delete_group(&db_pool.0, &payload.group_uuid)
         .await
         .map(|_| ApiResponse::ok("group deleted"))
@@ -132,7 +132,7 @@ pub async fn delete_website_group(
 pub async fn save_website_item(
     db_pool: State<'_, DbPool>,
     payload: SaveItemInput,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     launchpad_repo::save_item(&db_pool.0, &payload)
         .await
         .map(|_| ApiResponse::ok("item saved"))
@@ -143,7 +143,7 @@ pub async fn save_website_item(
 pub async fn update_website_items_order(
     db_pool: State<'_, DbPool>,
     payload: OrderPayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     launchpad_repo::update_items_order(&db_pool.0, &payload.uuids)
         .await
         .map(|_| ApiResponse::ok("item order updated"))
@@ -154,7 +154,7 @@ pub async fn update_website_items_order(
 pub async fn delete_website_item(
     db_pool: State<'_, DbPool>,
     payload: DeleteItemPayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     launchpad_repo::delete_item(&db_pool.0, &payload.item_uuid)
         .await
         .map(|_| ApiResponse::ok("item deleted"))
@@ -165,7 +165,7 @@ pub async fn delete_website_item(
 pub async fn ensure_default_launchpad_data(
     db_pool: State<'_, DbPool>,
     payload: EnsureDefaultLaunchpadPayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     launchpad_repo::ensure_default_data(&db_pool.0, &payload.user_uuid, &payload.groups)
         .await
         .map(|_| ApiResponse::ok("default launchpad data ensured"))
@@ -176,7 +176,7 @@ pub async fn ensure_default_launchpad_data(
 pub async fn save_search_engine_record(
     db_pool: State<'_, DbPool>,
     payload: SaveSearchEngineInput,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     launchpad_repo::save_search_engine(&db_pool.0, &payload)
         .await
         .map(|_| ApiResponse::ok("search engine saved"))
@@ -187,7 +187,7 @@ pub async fn save_search_engine_record(
 pub async fn set_active_search_engine_record(
     db_pool: State<'_, DbPool>,
     payload: SetActiveSearchEnginePayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     launchpad_repo::set_active_search_engine(&db_pool.0, &payload.engine_uuid, &payload.user_uuid)
         .await
         .map(|_| ApiResponse::ok("search engine activated"))
@@ -198,7 +198,7 @@ pub async fn set_active_search_engine_record(
 pub async fn clear_default_search_engine_record(
     db_pool: State<'_, DbPool>,
     payload: ClearDefaultSearchEnginePayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     launchpad_repo::clear_default_search_engine(&db_pool.0, &payload.user_uuid)
         .await
         .map(|_| ApiResponse::ok("default search engine cleared"))
@@ -209,7 +209,7 @@ pub async fn clear_default_search_engine_record(
 pub async fn delete_search_engine_record(
     db_pool: State<'_, DbPool>,
     payload: DeleteSearchEnginePayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     launchpad_repo::delete_search_engine(&db_pool.0, &payload.uuid)
         .await
         .map(|_| ApiResponse::ok("search engine deleted"))
