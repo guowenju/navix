@@ -1,3 +1,4 @@
+use crate::db::error::{DbCommandResult, DbError};
 use crate::db::pool::DbPool;
 use serde::Serialize;
 use shared_rs::dto::api::ApiResponse;
@@ -10,9 +11,7 @@ pub struct DbHealthCheckData {
 }
 
 #[tauri::command]
-pub async fn db_health_check(
-    db_pool: State<'_, DbPool>,
-) -> Result<ApiResponse<DbHealthCheckData>, ApiResponse<()>> {
+pub async fn db_health_check(db_pool: State<'_, DbPool>) -> DbCommandResult<DbHealthCheckData> {
     let ping = sqlx::query_scalar::<_, i64>("SELECT 1")
         .fetch_one(&db_pool.0)
         .await;
@@ -22,6 +21,6 @@ pub async fn db_health_check(
             "client database is ready",
             DbHealthCheckData { status: "ok" },
         )),
-        Err(err) => Err(crate::db::error::DbError::from(err).into_response()),
+        Err(err) => Err(DbError::from(err).into_response()),
     }
 }

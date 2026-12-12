@@ -1,4 +1,4 @@
-use crate::db::error::DbError;
+use crate::db::error::{DbCommandResult, DbError};
 use crate::db::pool::DbPool;
 use crate::db::repo::sync_read_repo;
 use serde::{Deserialize, Serialize};
@@ -42,7 +42,7 @@ pub struct LastSyncRevisionData {
 pub async fn create_sync_log_record(
     db_pool: State<'_, DbPool>,
     payload: CreateSyncLogPayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     sync_read_repo::create_sync_log(&db_pool.0, &payload.session_id, &payload.user_uuid)
         .await
         .map(|_| ApiResponse::ok("sync log created"))
@@ -53,7 +53,7 @@ pub async fn create_sync_log_record(
 pub async fn finalize_sync_log_record(
     db_pool: State<'_, DbPool>,
     payload: FinalizeSyncLogPayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     sync_read_repo::finalize_sync_log(
         &db_pool.0,
         &payload.session_id,
@@ -70,7 +70,7 @@ pub async fn finalize_sync_log_record(
 pub async fn collect_local_sync_data(
     db_pool: State<'_, DbPool>,
     payload: UserUuidPayload,
-) -> Result<ApiResponse<SyncDataCollection>, ApiResponse<()>> {
+) -> DbCommandResult<SyncDataCollection> {
     sync_read_repo::collect_local_sync_data(&db_pool.0, &payload.user_uuid)
         .await
         .map(|data| {
@@ -90,7 +90,7 @@ pub async fn collect_local_sync_data(
 pub async fn get_last_sync_revision_record(
     db_pool: State<'_, DbPool>,
     payload: UserUuidPayload,
-) -> Result<ApiResponse<LastSyncRevisionData>, ApiResponse<()>> {
+) -> DbCommandResult<LastSyncRevisionData> {
     sync_read_repo::get_last_sync_revision(&db_pool.0, &payload.user_uuid)
         .await
         .map(|last_synced_rev| {

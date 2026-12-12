@@ -1,4 +1,4 @@
-use crate::db::error::DbError;
+use crate::db::error::{DbCommandResult, DbError};
 use crate::db::pool::DbPool;
 use crate::db::repo::user_repo::{self, SaveUserInput};
 use serde::Deserialize;
@@ -42,7 +42,7 @@ pub struct DeleteUserPayload {
 #[tauri::command]
 pub async fn get_all_users_record(
     db_pool: State<'_, DbPool>,
-) -> Result<ApiResponse<Vec<serde_json::Value>>, ApiResponse<()>> {
+) -> DbCommandResult<Vec<serde_json::Value>> {
     user_repo::get_all_users(&db_pool.0)
         .await
         .map(|data| ApiResponse::success("users loaded", data))
@@ -52,7 +52,7 @@ pub async fn get_all_users_record(
 #[tauri::command]
 pub async fn get_used_icon_names_record(
     db_pool: State<'_, DbPool>,
-) -> Result<ApiResponse<Vec<String>>, ApiResponse<()>> {
+) -> DbCommandResult<Vec<String>> {
     user_repo::get_used_icon_names(&db_pool.0)
         .await
         .map(|data| ApiResponse::success("used icon names loaded", data))
@@ -63,7 +63,7 @@ pub async fn get_used_icon_names_record(
 pub async fn save_user_record(
     db_pool: State<'_, DbPool>,
     payload: SaveUserPayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     let user = SaveUserInput {
         uuid: payload.uuid,
         username: payload.username,
@@ -83,7 +83,7 @@ pub async fn save_user_record(
 pub async fn update_username_record(
     db_pool: State<'_, DbPool>,
     payload: UpdateUsernamePayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     user_repo::update_username(&db_pool.0, &payload.uuid, &payload.new_username)
         .await
         .map(|_| ApiResponse::ok("username updated"))
@@ -94,7 +94,7 @@ pub async fn update_username_record(
 pub async fn set_user_login_status(
     db_pool: State<'_, DbPool>,
     payload: SetLoginStatusPayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     user_repo::set_login_status(&db_pool.0, &payload.uuid, payload.is_logged_in)
         .await
         .map(|_| ApiResponse::ok("login status updated"))
@@ -105,7 +105,7 @@ pub async fn set_user_login_status(
 pub async fn update_user_server_address(
     db_pool: State<'_, DbPool>,
     payload: UpdateServerAddressPayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     user_repo::update_server_address(&db_pool.0, &payload.uuid, &payload.server_address)
         .await
         .map(|_| ApiResponse::ok("server address updated"))
@@ -116,7 +116,7 @@ pub async fn update_user_server_address(
 pub async fn delete_user_with_data_record(
     db_pool: State<'_, DbPool>,
     payload: DeleteUserPayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     user_repo::delete_user_with_data(&db_pool.0, &payload.user_uuid)
         .await
         .map(|rows| {

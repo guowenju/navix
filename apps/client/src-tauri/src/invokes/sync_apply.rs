@@ -1,4 +1,4 @@
-use crate::db::error::DbError;
+use crate::db::error::{DbCommandResult, DbError};
 use crate::db::pool::DbPool;
 use crate::db::repo::sync_repo;
 use shared_rs::dto::api::ApiResponse;
@@ -51,7 +51,7 @@ pub async fn apply_sync_result(
     db_pool: State<'_, DbPool>,
     sync_apply_lock: State<'_, SyncApplyLock>,
     payload: ApplySyncResultPayload,
-) -> Result<ApiResponse<()>, ApiResponse<()>> {
+) -> DbCommandResult<()> {
     let _guard = sync_apply_lock
         .try_acquire(&payload.user_uuid)
         .ok_or_else(|| DbError::Busy.into_response())?;
