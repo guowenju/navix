@@ -142,7 +142,7 @@ pub async fn check_token_and_user(
         BTreeMap::from([("username".to_string(), client_info.username.clone())]),
     );
 
-    let url = format!("{}/api/v1/auth/status", &client_info.server_address);
+    let url = format!("{}/api/v1/auth/status", client_info.server_address);
 
     let response = apply_trace_headers(http_client.get(url), &trace_id)
         .bearer_auth(client_info.token)
