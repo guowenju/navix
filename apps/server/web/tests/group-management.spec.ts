@@ -179,6 +179,14 @@ for (const [locale, theme, width] of [
       expect(state.writes).toBe(0);
       await ui(page, "group-manager-name").fill("  Gamma  ");
       await ui(page, "group-manager-description").fill(" Description ");
+      await ui(page, "control-center-backdrop").click({
+        position: { x: 1, y: 1 },
+      });
+      await expect(ui(page, "group-manager-description")).toBeFocused();
+      await expect(ui(page, "group-manager-name")).toHaveValue("  Gamma  ");
+      await expect(ui(page, "group-manager-description")).toHaveValue(
+        " Description ",
+      );
       await ui(page, "group-manager-save").click();
       await expect(row(page, "new")).toContainText("Gamma");
       await row(page, "a").locator('[data-ui="group-manager-edit"]').click();
@@ -325,10 +333,10 @@ for (const [locale, theme, width] of [
       await ui(page, "group-delete-overlay").click({
         position: { x: 1, y: 1 },
       });
-      await expect(dialog).toHaveCount(0);
-      await expect(trigger).toBeFocused();
-      await trigger.click();
+      await expect(dialog).toBeVisible();
+      await expect(ui(page, "group-manager-panel")).toBeVisible();
       await ui(page, "group-manager-delete-cancel").click();
+      await expect(trigger).toBeFocused();
       await expect(dialog).toHaveCount(0);
       expect(state.writes).toBe(0);
       await trigger.click();

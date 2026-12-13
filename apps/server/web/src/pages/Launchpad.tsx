@@ -1,3 +1,4 @@
+import { keepModalFocus } from "../utils/modal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
@@ -2571,13 +2572,7 @@ const LaunchpadPage = () => {
         <div
           className={styles.modalOverlay}
           data-ui="launchpad-delete-overlay"
-          onClick={(event) => {
-            if (
-              event.target === event.currentTarget &&
-              !deleteInFlightRef.current
-            )
-              setSiteToDelete(null);
-          }}
+          onMouseDown={keepModalFocus}
         >
           <div
             ref={deleteDialogRef}
@@ -2635,9 +2630,7 @@ const LaunchpadPage = () => {
         <div
           className={styles.lockModalOverlay}
           data-ui="launchpad-lock-modal"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setLockDialog(null);
-          }}
+          onMouseDown={keepModalFocus}
         >
           <form
             className={styles.lockModal}
@@ -2707,11 +2700,7 @@ const LaunchpadPage = () => {
         <div
           className={`launchpad-site-modal-overlay ${styles.modalOverlay}`}
           data-ui="launchpad-site-modal-overlay"
-          onClick={() => {
-            if (!savingSite) {
-              closeSiteForm();
-            }
-          }}
+          onMouseDown={keepModalFocus}
         >
           <div
             ref={siteModalRef}

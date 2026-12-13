@@ -1,3 +1,4 @@
+import { keepModalFocus } from "../utils/modal";
 import {
   useCallback,
   useEffect,
@@ -739,7 +740,7 @@ const ControlCenter = ({
     <div
       className={`control-center-backdrop ${styles.controlCenterBackdrop}`}
       data-ui="control-center-backdrop"
-      onClick={close}
+      onMouseDown={keepModalFocus}
     >
       <div
         className={`control-center-modal ${styles.controlCenterModal}`}
@@ -1689,7 +1690,7 @@ const ControlCenter = ({
         <div
           className={`control-center-confirm-backdrop ${styles.confirmBackdrop}`}
           data-ui="control-center-confirm-backdrop"
-          onClick={() => setConfirmState(null)}
+          onMouseDown={keepModalFocus}
         >
           <div
             className={`control-center-confirm-modal ${styles.confirmModal}`}

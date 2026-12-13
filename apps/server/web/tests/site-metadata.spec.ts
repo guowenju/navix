@@ -110,6 +110,10 @@ test("site metadata preview, save and cancellation", async ({ page }) => {
   await expect(ui("site-icon-file-name")).toHaveCount(0);
   await expect(title).toHaveValue("Router");
   await title.fill("Custom");
+  await ui("site-modal-overlay").click({ position: { x: 1, y: 1 } });
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue("Custom");
+  await expect(preview).toBeVisible();
   await ui("site-submit").click();
   await expect(ui("site-editor")).toHaveCount(0);
   expect(saved).toContain('"icon_source":"auto_fetched"');
@@ -119,6 +123,8 @@ test("site metadata preview, save and cancellation", async ({ page }) => {
     .click({ button: "right" });
   await ui("context-edit").click();
   await address.fill("http://slow");
+  await ui("site-modal-overlay").click({ position: { x: 1, y: 1 } });
+  await expect(address).toHaveValue("http://slow");
   const started = page.waitForRequest("**/launchpad/metadata");
   await lan.click();
   await started;

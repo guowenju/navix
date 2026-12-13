@@ -1,3 +1,4 @@
+import { keepModalFocus } from "../utils/modal";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "../i18n/useI18n";
@@ -113,11 +114,7 @@ export default function GroupDeleteDialog(props: Props) {
     <div
       className={styles.deleteOverlay}
       data-ui="group-delete-overlay"
-      onClick={(event) => {
-        event.stopPropagation();
-        if (event.target === event.currentTarget && !props.busy)
-          props.onCancel();
-      }}
+      onMouseDown={keepModalFocus}
     >
       <div
         ref={dialogRef}
