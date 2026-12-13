@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import pkg from "./package.json";
+import pkg from "./package.json" with { type: "json" };
 import fs from "fs";
 import path from "path";
 import { execSync } from "child_process";
@@ -9,7 +9,7 @@ import { execSync } from "child_process";
 const host = process.env.TAURI_DEV_HOST;
 
 const changelogContent = fs.readFileSync(
-  path.resolve(__dirname, "../../CHANGELOG.md"),
+  path.resolve(import.meta.dirname, "../../CHANGELOG.md"),
   "utf-8",
 );
 
