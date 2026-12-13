@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.6.0](https://github.com/guowenju/navix/compare/0.5.1...0.6.0) - 2026-12-13
+
 ### Added
 
 - Web 端新增或编辑站点时，可通过目标地址或局域网地址一键获取站点名称和图标。
