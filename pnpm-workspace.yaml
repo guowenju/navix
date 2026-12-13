@@ -4,6 +4,8 @@ packages:
   - "packages/shared-ts"      # [TS] 共享 API/类型
   - "packages/shared-ui"      # [TS/React] 组件库
 
+allowBuilds:
+  esbuild: true
 catalog:
   "@dnd-kit/core": 6.3.1
   "@dnd-kit/sortable": 10.0.0

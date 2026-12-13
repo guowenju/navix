@@ -57,6 +57,5 @@
     "ts-prune": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:"
-  },
-  "packageManager": "pnpm@10.28.0"
+  }
 }
