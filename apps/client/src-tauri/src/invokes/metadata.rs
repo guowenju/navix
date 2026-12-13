@@ -6,8 +6,9 @@ use shared_rs::metadata::{
 };
 use std::fs::{self, create_dir_all};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use tauri::AppHandle;
-use tauri_plugin_http::reqwest::{Client, StatusCode, header};
+use tauri_plugin_http::reqwest::{Client, ClientBuilder, StatusCode, header};
 use url::Url;
 
 /// 定义了要返回给前端的网站元数据结构
@@ -22,10 +23,19 @@ pub struct WebsiteMetadata {
 pub async fn fetch_website_metadata(
     app: AppHandle,
     url: String,
-    http_client: tauri::State<'_, Client>,
 ) -> Result<WebsiteMetadata, String> {
     let icons_dir = storage::root_dir(&app).join("icons");
+    let http_client = metadata_client().build().map_err(|e| e.to_string())?;
     fetch_metadata(&http_client, &url, &icons_dir).await
+}
+
+/// 网页和图标共用独立请求配置，避免站点根据业务客户端的 User-Agent 返回无标题的跳转页。
+fn metadata_client() -> ClientBuilder {
+    Client::builder()
+        // 部分站点会根据自动生成的 Referer 返回无标题的中间页。
+        .referer(false)
+        .timeout(Duration::from_secs(30))
+        .danger_accept_invalid_certs(true)
 }
 
 /// 读取网页元数据，图标缺失或下载失败时仍返回已解析的标题。
@@ -82,11 +92,12 @@ async fn fetch_body_with_redirects(
 
         let response = http_client
             .get(&current_url)
-            .timeout(std::time::Duration::from_secs(5))
+            .timeout(Duration::from_secs(5))
             .send()
             .await
             .map_err(|e| format!("Request failed for {current_url}: {e}"))?;
 
+        current_url = response.url().to_string();
         let status = response.status();
 
         if status.is_redirection() {
@@ -276,16 +287,16 @@ mod tests {
     use super::*;
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
-    use std::time::Duration;
 
-    /// 验证默认图标返回 404 时仍返回标题，网页返回 404 时则报告错误。
+    /// 验证跳转时不发送来源信息，图标缺失时仍能获取最终页面标题。
     #[tokio::test]
     async fn missing_favicon_preserves_title() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base_url = format!("http://{}", listener.local_addr().unwrap());
         let server = std::thread::spawn(move || {
             for (expected_path, status, body) in [
-                ("/", "200 OK", "<title>个人文档空间 · Docs</title>"),
+                ("/", "302 Found\r\nLocation: /docs/", ""),
+                ("/docs/", "200 OK", "<title>个人文档空间 · Docs</title>"),
                 ("/favicon.ico", "404 Not Found", ""),
                 ("/missing", "404 Not Found", ""),
             ] {
@@ -297,9 +308,13 @@ mod tests {
                 let request = lines.next().unwrap().unwrap();
                 assert_eq!(request.split_whitespace().nth(1), Some(expected_path));
                 for line in lines {
-                    if line.unwrap().is_empty() {
+                    let line = line.unwrap();
+                    if line.is_empty() {
                         break;
                     }
+                    let header = line.to_ascii_lowercase();
+                    assert!(!header.starts_with("user-agent:"));
+                    assert!(!header.starts_with("referer:"));
                 }
                 write!(
                     stream,
@@ -309,7 +324,7 @@ mod tests {
                 .unwrap();
             }
         });
-        let client = Client::builder()
+        let client = metadata_client()
             .no_proxy()
             .timeout(Duration::from_secs(5))
             .build()
