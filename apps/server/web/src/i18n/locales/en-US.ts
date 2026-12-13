@@ -197,6 +197,10 @@ export const enUSMessages: MessageTree = {
     editTitle: "Edit site",
     editDescription:
       "Update the site title, links, group, and display fields here.",
+    fetchMetadata: "Fetch title and icon",
+    metadataEmpty: "No site information found.",
+    metadataFailed:
+      "Failed to fetch site information. Check the URL or server connectivity.",
     editTarget: "Target URL",
     editLanTarget: "LAN URL",
     emptyDescription: "No additional notes yet.",

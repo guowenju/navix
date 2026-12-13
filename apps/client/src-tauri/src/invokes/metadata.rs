@@ -1,7 +1,9 @@
 use crate::utils::storage;
 use log::{info, warn};
-use scraper::{Html, Selector};
 use sha2::{Digest, Sha256};
+use shared_rs::metadata::{
+    allow_403_for, find_meta_refresh_url, parse_metadata_from_body, resolve_redirect_url,
+};
 use std::fs::{self, create_dir_all};
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
@@ -13,46 +15,6 @@ use url::Url;
 pub struct WebsiteMetadata {
     title: Option<String>,
     local_icon_path: Option<String>,
-}
-
-/// 这是一个同步函数，负责所有非线程安全的HTML解析工作。
-///
-/// ## 为什么要这样做？
-/// `scraper::Html` 类型不是 `Send`，意味着它不能被安全地在线程之间传递。
-/// 在一个 `async` 函数中，任何跨越 `.await` 点的局部变量都可能被移动到另一个线程，
-/// 这会导致编译器报错 "future cannot be sent between threads safely"。
-///
-/// 通过将所有 `scraper` 相关的操作（如 `Html::parse_document` 和 `document.select`）
-/// 封装在这个纯同步的函数中，确保非 `Send` 的 `Html` 对象
-/// 的整个生命周期都在一个单一的、不间断的执行块内，从而避免了线程安全问题。
-///
-/// 接收一个 `String` 类型的 `body`（它是 `Send` 的），然后返回提取出的
-/// `Option<String>` 类型的数据（它们也是 `Send` 的），这些安全的数据可以在主异步函数中自由地跨越 `.await`。
-fn parse_metadata_from_body(body: &str, base_url: &str) -> (Option<String>, Option<String>) {
-    let document = Html::parse_document(body);
-
-    // Get Title
-    let title_selector = Selector::parse("title").unwrap();
-    let mut title = document
-        .select(&title_selector)
-        .next()
-        .map(|element| element.inner_html().trim().to_string());
-
-    if let Some(t) = &title {
-        if t.is_empty() {
-            let url = Url::parse(base_url).expect("Invalid URL");
-            let host = url.host_str().unwrap().to_string();
-            warn!("Title is empty (length = 0), fallback to host: {host}");
-            title = Some(host);
-        } else {
-            info!("Found title: {t}");
-        }
-    }
-
-    // Get Favicon URL
-    let favicon_url = find_favicon_url(&document, base_url);
-
-    (title, favicon_url)
 }
 
 /// 从给定的 URL 抓取网站标题和可选图标。
@@ -170,89 +132,6 @@ async fn fetch_body_with_redirects(
 
         return Ok((current_url, body));
     }
-}
-
-fn resolve_redirect_url(base_url: &str, location: &str) -> Option<String> {
-    let trimmed = location.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    if let Ok(url) = Url::parse(trimmed) {
-        return Some(url.to_string());
-    }
-    let base = Url::parse(base_url).ok()?;
-    base.join(trimmed).ok().map(|url| url.to_string())
-}
-
-/// 查找HTML中的<meta http-equiv="refresh" ...>重定向URL。
-fn find_meta_refresh_url(body: &str, base_url: &str) -> Option<String> {
-    let document = Html::parse_document(body);
-    let selector = Selector::parse("meta[http-equiv]").ok()?;
-
-    for element in document.select(&selector) {
-        let equiv = element.value().attr("http-equiv").unwrap_or("");
-        if !equiv.eq_ignore_ascii_case("refresh") {
-            continue;
-        }
-
-        let content = element.value().attr("content").unwrap_or("").trim();
-        if content.is_empty() {
-            continue;
-        }
-
-        if let Some(url_part) = extract_refresh_url(content)
-            && let Some(resolved) = resolve_redirect_url(base_url, &url_part)
-        {
-            return Some(resolved);
-        }
-    }
-
-    None
-}
-
-fn extract_refresh_url(content: &str) -> Option<String> {
-    let lower = content.to_lowercase();
-    let pos = lower.find("url=")?;
-    let after = &content[pos + 4..];
-    let trimmed = after.trim().trim_matches('"').trim_matches('\'');
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed.to_string())
-    }
-}
-
-fn allow_403_for(url: &str) -> bool {
-    let url = Url::parse(url).ok().unwrap();
-    let path = url.path();
-    matches!(path, "/cgi-bin/luci/" | "/cgi-bin/luci/admin/status")
-}
-
-/// 在HTML文档中查找最合适的`favicon URL`
-fn find_favicon_url(document: &Html, base_url_str: &str) -> Option<String> {
-    let base_url = Url::parse(base_url_str).ok()?;
-
-    let selectors = [
-        "link[rel='icon']",
-        "link[rel='apple-touch-icon']",
-        "link[rel='shortcut icon']",
-    ];
-
-    for selector in selectors.iter() {
-        if let Some(element) = document.select(&Selector::parse(selector).unwrap()).next()
-            && let Some(href) = element.value().attr("href")
-            && !href.trim().is_empty()
-            && let Ok(absolute_url) = base_url.join(href.trim())
-        {
-            return Some(absolute_url.to_string());
-        }
-    }
-
-    // Fallback to /favicon.ico
-    base_url
-        .join("/favicon.ico")
-        .ok()
-        .map(|url| url.to_string())
 }
 
 /// 下载`favicon`并保存到本地

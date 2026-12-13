@@ -43,6 +43,7 @@ import {
   IoChevronDownOutline,
   IoChevronForwardOutline,
   IoCloseOutline,
+  IoCloudDownloadOutline,
   IoLockClosedOutline,
   IoLockOpenOutline,
 } from "react-icons/io5";
@@ -69,6 +70,36 @@ type SiteEditFormState = {
 };
 
 type WebsiteIconAction = "keep" | "reset";
+
+type SiteAddress = "url" | "url_lan";
+type PendingIcon = { file: File; source: "auto_fetched" | "user_uploaded" };
+type SiteMetadata = {
+  title: string | null;
+  icon: { filename: string; mime_type: string; base64: string } | null;
+};
+
+/** 解码并验证远端图标，无法显示时仍允许使用标题。 */
+async function decodeSiteIcon(
+  icon: NonNullable<SiteMetadata["icon"]>,
+): Promise<File | null> {
+  try {
+    const bytes = Uint8Array.from(atob(icon.base64), (char) =>
+      char.charCodeAt(0),
+    );
+    const file = new File([bytes], icon.filename, { type: icon.mime_type });
+    if (validateSelectedIcon(file)) return null;
+    const image = new Image();
+    image.src = URL.createObjectURL(file);
+    try {
+      await image.decode();
+      return file;
+    } finally {
+      URL.revokeObjectURL(image.src);
+    }
+  } catch {
+    return null;
+  }
+}
 
 type SiteIconCacheEntry = {
   path: string;
@@ -376,7 +407,13 @@ const LaunchpadPage = () => {
     null,
   );
   const [editSite, setEditSite] = useState<SiteEditFormState | null>(null);
-  const [pendingIconFile, setPendingIconFile] = useState<File | null>(null);
+  const [pendingIcon, setPendingIcon] = useState<PendingIcon | null>(null);
+  const [fetchingAddress, setFetchingAddress] = useState<SiteAddress | null>(
+    null,
+  );
+  const metadataRequest = useRef<AbortController | null>(null);
+  const fetchingSite = fetchingAddress !== null;
+  useEffect(() => () => metadataRequest.current?.abort(), []);
   const [pendingIconUrl, setPendingIconUrl] = useState<string | null>(null);
   const [iconAction, setIconAction] = useState<WebsiteIconAction>("keep");
   const [siteFormError, setSiteFormError] = useState<string | null>(null);
@@ -1388,7 +1425,7 @@ const LaunchpadPage = () => {
 
   /** 打开新增/编辑弹窗前统一重置临时图标和错误状态。 */
   const prepareSiteForm = useCallback((site: SiteEditFormState) => {
-    setPendingIconFile(null);
+    setPendingIcon(null);
     setPendingIconUrl(null);
     setIconAction("keep");
     setSiteFormError(null);
@@ -1398,8 +1435,11 @@ const LaunchpadPage = () => {
 
   /** 关闭站点表单并把焦点还给打开弹窗的控件。 */
   const closeSiteForm = useCallback(() => {
+    metadataRequest.current?.abort();
+    metadataRequest.current = null;
+    setFetchingAddress(null);
     setEditSite(null);
-    setPendingIconFile(null);
+    setPendingIcon(null);
     setPendingIconUrl(null);
     setIconAction("keep");
     setSiteFormError(null);
@@ -1407,11 +1447,14 @@ const LaunchpadPage = () => {
   }, []);
 
   /** 选择本地图标并创建即时预览。 */
-  const handleIconSelection = (file: File | null) => {
+  const handleIconSelection = (
+    file: File | null,
+    source: PendingIcon["source"] = "user_uploaded",
+  ) => {
     if (!file) return;
     const validationError = validateSelectedIcon(file);
     if (validationError) {
-      setPendingIconFile(null);
+      setPendingIcon(null);
       setPendingIconUrl(null);
       setSiteFormError(
         validationError === "size"
@@ -1422,15 +1465,75 @@ const LaunchpadPage = () => {
       return;
     }
 
-    setPendingIconFile(file);
+    setPendingIcon({ file, source });
     setPendingIconUrl(URL.createObjectURL(file));
     setIconAction("keep");
     setSiteFormError(null);
   };
 
+  /** 两个地址共用同一抓取接口，只回填当前弹窗中成功获取的字段。 */
+  const fetchSiteMetadata = async (field: SiteAddress) => {
+    if (!editSite || metadataRequest.current || savingSite) return;
+    const url = editSite[field].trim();
+    if (!isValidUrl(url)) {
+      setSiteFormError(
+        t(field === "url" ? "launchpad.invalidUrl" : "launchpad.invalidLanUrl"),
+      );
+      return;
+    }
+    const token = getUserAccessToken();
+    if (!token) {
+      void navigate("/login");
+      return;
+    }
+    const controller = new AbortController();
+    siteModalRef.current?.focus({ preventScroll: true });
+    metadataRequest.current = controller;
+    setFetchingAddress(field);
+    setSiteFormError(null);
+    try {
+      const { data } = await apiFetch<SiteMetadata>(
+        "/api/v1/launchpad/metadata",
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + token,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ url }),
+          signal: controller.signal,
+        },
+      );
+      if (controller.signal.aborted) return;
+      const file = data?.icon ? await decodeSiteIcon(data.icon) : null;
+      if (controller.signal.aborted) return;
+      const title = data?.title?.trim();
+      if (title)
+        setEditSite((current) => (current ? { ...current, title } : current));
+      if (file) {
+        if (iconFileInputRef.current) iconFileInputRef.current.value = "";
+        handleIconSelection(file, "auto_fetched");
+      }
+      if (!title && !file) setSiteFormError(t("launchpad.metadataEmpty"));
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (isAuthError(error)) {
+        clearUserAccessToken();
+        void navigate("/login");
+        return;
+      }
+      setSiteFormError(t("launchpad.metadataFailed"));
+    } finally {
+      if (metadataRequest.current === controller) {
+        metadataRequest.current = null;
+        setFetchingAddress(null);
+      }
+    }
+  };
+
   /** 清除已选或已有本地图标，保存后恢复默认地球图标。 */
   const handleResetSiteIcon = () => {
-    setPendingIconFile(null);
+    setPendingIcon(null);
     setPendingIconUrl(null);
     setIconAction("reset");
     setSiteFormError(null);
@@ -1754,7 +1857,7 @@ const LaunchpadPage = () => {
    * 提交当前新增或编辑中的站点，并把可选图标与表单放在同一次 multipart 请求中。
    */
   const handleSaveSite = async () => {
-    if (!editSite) {
+    if (!editSite || metadataRequest.current || savingSite) {
       return;
     }
 
@@ -1791,6 +1894,7 @@ const LaunchpadPage = () => {
       const isCreating = !editSite.uuid;
       const payload = {
         title: editSite.title.trim(),
+        icon_source: pendingIcon?.source,
         url: editSite.url.trim(),
         url_lan: editSite.url_lan.trim() || null,
         group_uuid: editSite.group_uuid,
@@ -1805,7 +1909,7 @@ const LaunchpadPage = () => {
       };
       const body = new FormData();
       body.append("payload", JSON.stringify(payload));
-      if (pendingIconFile) body.append("icon", pendingIconFile);
+      if (pendingIcon) body.append("icon", pendingIcon.file);
 
       const response = await apiFetch<LaunchpadWebsite>(
         isCreating
@@ -2611,6 +2715,7 @@ const LaunchpadPage = () => {
         >
           <div
             ref={siteModalRef}
+            tabIndex={-1}
             className={`launchpad-site-modal ${styles.modalCard}`}
             data-ui="launchpad-site-editor"
             data-entity="launchpad-site"
@@ -2713,6 +2818,7 @@ const LaunchpadPage = () => {
                     </span>
                     <input
                       ref={siteTitleInputRef}
+                      disabled={fetchingSite || savingSite}
                       className={styles.formControl}
                       data-ui="launchpad-site-title-input"
                       value={editSite.title}
@@ -2724,38 +2830,68 @@ const LaunchpadPage = () => {
                     />
                   </label>
                 </div>
-                <label className={styles.formField}>
-                  <span className={styles.modalLabel}>
-                    {t("launchpad.editTarget")}
-                  </span>
-                  <input
-                    className={styles.formControl}
-                    data-ui="launchpad-site-url-input"
-                    value={editSite.url}
-                    placeholder="https://example.com"
-                    onChange={(event) =>
-                      setEditSite((prev) =>
-                        prev ? { ...prev, url: event.target.value } : prev,
-                      )
-                    }
-                  />
-                </label>
-                <label className={styles.formField}>
-                  <span className={styles.modalLabel}>
-                    {t("launchpad.editLanTarget")}
-                  </span>
-                  <input
-                    className={styles.formControl}
-                    data-ui="launchpad-site-lan-url-input"
-                    value={editSite.url_lan}
-                    placeholder="http://192.168.1.100"
-                    onChange={(event) =>
-                      setEditSite((prev) =>
-                        prev ? { ...prev, url_lan: event.target.value } : prev,
-                      )
-                    }
-                  />
-                </label>
+                {(["url", "url_lan"] as const).map((field) => {
+                  const primary = field === "url";
+                  const label = t(
+                    primary
+                      ? "launchpad.editTarget"
+                      : "launchpad.editLanTarget",
+                  );
+                  const inputId = primary
+                    ? "launchpad-site-url-input"
+                    : "launchpad-site-lan-url-input";
+                  const fetchLabel = t("launchpad.fetchMetadata");
+                  return (
+                    <div key={field} className={styles.formField}>
+                      <div className={styles.addressHeading}>
+                        <label className={styles.modalLabel} htmlFor={inputId}>
+                          {label}
+                        </label>
+                        <button
+                          type="button"
+                          className={styles.fetchMetadata}
+                          data-ui={
+                            primary
+                              ? "launchpad-site-fetch-url"
+                              : "launchpad-site-fetch-lan"
+                          }
+                          title={fetchLabel}
+                          aria-label={fetchLabel + " · " + label}
+                          aria-busy={fetchingAddress === field}
+                          disabled={
+                            savingSite ||
+                            fetchingSite ||
+                            !editSite[field].trim()
+                          }
+                          onClick={() => void fetchSiteMetadata(field)}
+                        >
+                          <IoCloudDownloadOutline
+                            size={18}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </div>
+                      <input
+                        id={inputId}
+                        data-ui={inputId}
+                        className={styles.formControl}
+                        value={editSite[field]}
+                        disabled={fetchingSite || savingSite}
+                        placeholder={
+                          primary
+                            ? "https://example.com"
+                            : "http://192.168.1.100"
+                        }
+                        onChange={(event) => {
+                          const value = event.currentTarget.value;
+                          setEditSite((prev) =>
+                            prev ? { ...prev, [field]: value } : prev,
+                          );
+                        }}
+                      />
+                    </div>
+                  );
+                })}
                 <label className={styles.formField}>
                   <span className={styles.modalLabel}>
                     {t("launchpad.description")}
@@ -2785,12 +2921,12 @@ const LaunchpadPage = () => {
                     <p className={styles.iconUploadHint}>
                       {t("launchpad.iconUploadHint")}
                     </p>
-                    {pendingIconFile ? (
+                    {pendingIcon?.source === "user_uploaded" ? (
                       <p
                         className={styles.iconFileName}
                         data-ui="launchpad-site-icon-file-name"
                       >
-                        {pendingIconFile.name}
+                        {pendingIcon.file.name}
                       </p>
                     ) : null}
                   </div>
@@ -2806,14 +2942,14 @@ const LaunchpadPage = () => {
                       onChange={(event) =>
                         handleIconSelection(event.target.files?.[0] ?? null)
                       }
-                      disabled={savingSite}
+                      disabled={savingSite || fetchingSite}
                     />
                     <button
                       type="button"
                       className={styles.iconActionButton}
                       data-ui="launchpad-site-icon-select"
                       onClick={() => iconFileInputRef.current?.click()}
-                      disabled={savingSite}
+                      disabled={savingSite || fetchingSite}
                       aria-label={t("launchpad.uploadIcon")}
                       title={t("launchpad.uploadIcon")}
                     >
@@ -2832,7 +2968,7 @@ const LaunchpadPage = () => {
                       className={styles.iconActionButton}
                       data-ui="launchpad-site-icon-reset"
                       onClick={handleResetSiteIcon}
-                      disabled={savingSite}
+                      disabled={savingSite || fetchingSite}
                       aria-label={t("launchpad.useDefaultIcon")}
                       title={t("launchpad.useDefaultIcon")}
                     >
@@ -2879,7 +3015,7 @@ const LaunchpadPage = () => {
                   type="submit"
                   className={styles.primaryButton}
                   data-ui="launchpad-site-submit"
-                  disabled={savingSite}
+                  disabled={savingSite || fetchingSite}
                 >
                   {savingSite
                     ? t("launchpad.saving")

@@ -105,9 +105,30 @@ pub struct LaunchpadLockPasswordStatus {
     pub password_required: bool,
 }
 
+/// 新图标的来源，兼容未指定来源的手动上传。
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WebsiteIconSource {
+    #[default]
+    UserUploaded,
+    AutoFetched,
+}
+
+impl WebsiteIconSource {
+    /// 返回图标来源在数据库中的表示。
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::UserUploaded => "user_uploaded",
+            Self::AutoFetched => "auto_fetched",
+        }
+    }
+}
+
 /// Web 端创建导航站点时提交的请求体。
 #[derive(Debug, Deserialize)]
 pub struct CreateWebsitePayload {
+    #[serde(default)]
+    pub icon_source: WebsiteIconSource,
     pub title: String,
     pub url: String,
     pub url_lan: Option<String>,
@@ -130,6 +151,8 @@ pub enum WebsiteIconAction {
 /// Web 端更新导航站点时提交的请求体。
 #[derive(Debug, Deserialize)]
 pub struct UpdateWebsitePayload {
+    #[serde(default)]
+    pub icon_source: WebsiteIconSource,
     pub title: String,
     pub url: String,
     pub url_lan: Option<String>,

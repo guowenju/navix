@@ -6,7 +6,7 @@ use crate::api::handlers::navigation_handler::{
     clear_launchpad_lock_password_handler, create_navigation_group_handler,
     create_navigation_item_handler, delete_navigation_group_handler,
     delete_navigation_item_handler, download_unlocked_launchpad_icon_handler,
-    get_launchpad_lock_password_status_handler, get_navigation_handler,
+    fetch_metadata_handler, get_launchpad_lock_password_status_handler, get_navigation_handler,
     reorder_navigation_groups_handler, reorder_navigation_items_handler,
     set_launchpad_group_lock_handler, set_launchpad_lock_password_handler,
     unlock_launchpad_group_handler, update_navigation_group_handler,
@@ -79,6 +79,10 @@ pub fn protected_api_v1_protected() -> Router<Arc<AppState>> {
     Router::new()
         .route("/auth/status", get(check_auth_status_handler))
         .route("/launchpad", get(get_navigation_handler))
+        .route(
+            "/launchpad/metadata",
+            post(fetch_metadata_handler).layer(axum::extract::DefaultBodyLimit::max(16 * 1024)),
+        )
         .route("/launchpad/groups", post(create_navigation_group_handler))
         .route(
             "/launchpad/groups/order",

@@ -930,6 +930,40 @@
   gap: 8px;
 }
 
+.addressHeading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+}
+
+.fetchMetadata {
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+  padding: 4px;
+  color: var(--app-text-secondary);
+  cursor: pointer;
+}
+
+.fetchMetadata:hover:enabled,
+.fetchMetadata:focus-visible {
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+
+.fetchMetadata:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.fetchMetadata[aria-busy="true"] {
+  color: var(--app-accent);
+  cursor: progress;
+}
+
 .formControl {
   width: 100%;
   border: 1px solid var(--app-card-border);

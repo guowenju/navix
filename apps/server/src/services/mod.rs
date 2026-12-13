@@ -1,5 +1,6 @@
 pub mod admin_service;
 pub mod group_service;
+pub mod metadata_service;
 pub mod navigation_service;
 pub mod session_service;
 pub mod static_handler;

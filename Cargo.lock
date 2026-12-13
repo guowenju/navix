@@ -3358,6 +3358,7 @@ dependencies = [
  "axum",
  "axum-extra",
  "axum-server",
+ "base64 0.22.1",
  "bcrypt",
  "chrono",
  "clap",
@@ -3367,6 +3368,7 @@ dependencies = [
  "jsonwebtoken",
  "md5",
  "mime_guess",
+ "reqwest 0.13.5",
  "rust-embed",
  "rustls",
  "semver",
@@ -4288,6 +4290,7 @@ version = "0.11.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe"
 dependencies = [
+ "aws-lc-rs",
  "bytes",
  "getrandom 0.4.3",
  "lru-slab",
@@ -4544,6 +4547,7 @@ dependencies = [
  "log",
  "percent-encoding",
  "pin-project-lite",
+ "quinn",
  "rustls",
  "rustls-pki-types",
  "rustls-platform-verifier",
@@ -5163,10 +5167,12 @@ dependencies = [
  "axum",
  "chrono",
  "convert_case",
+ "scraper",
  "serde",
  "serde_json",
  "sqlx",
  "syn 2.0.119",
+ "url",
  "uuid",
  "walkdir",
 ]

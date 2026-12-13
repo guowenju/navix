@@ -361,3 +361,18 @@ pub async fn reorder_navigation_groups_handler(
         .await?;
     Ok(ApiResponse::ok("分组顺序已更新"))
 }
+
+/// 登录用户提交的站点地址。
+#[derive(serde::Deserialize)]
+pub struct MetadataRequest {
+    url: String,
+}
+
+/// 抓取站点信息供表单预览，保存时再写入图标。
+pub async fn fetch_metadata_handler(
+    _claims: Claims,
+    Json(request): Json<MetadataRequest>,
+) -> ApiResult<ApiResponse<crate::services::metadata_service::SiteMetadata>> {
+    let data = crate::services::metadata_service::fetch(request.url.trim()).await?;
+    Ok(ApiResponse::success_with_raw("站点信息获取成功", data))
+}

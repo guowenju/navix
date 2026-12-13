@@ -337,21 +337,23 @@ pub fn validate_website_icon(file_name: &str, bytes: Vec<u8>) -> ApiResult<Valid
         .ok_or_else(|| ApiError::BadRequest("Icon file has no valid extension".to_string()))?;
 
     let normalized_extension = match extension.as_str() {
-        "png" if bytes.starts_with(b"\x89PNG\r\n\x1a\n") => "png",
-        "jpg" | "jpeg" if bytes.starts_with(&[0xff, 0xd8, 0xff]) => "jpg",
-        "webp" if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" => {
-            "webp"
+        "png" | "jpeg" | "jpg" | "webp" | "gif" | "ico" => {
+            let expected = if extension == "jpeg" {
+                "jpg"
+            } else {
+                &extension
+            };
+            binary_icon_extension(&bytes)
+                .filter(|&actual| actual == expected)
+                .ok_or_else(|| {
+                    ApiError::BadRequest(
+                        "Icon file content does not match its extension".to_string(),
+                    )
+                })?
         }
-        "gif" if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") => "gif",
-        "ico" if bytes.starts_with(&[0x00, 0x00, 0x01, 0x00]) => "ico",
         "svg" => {
             validate_svg(&bytes)?;
             "svg"
-        }
-        "png" | "jpg" | "jpeg" | "webp" | "gif" | "ico" => {
-            return Err(ApiError::BadRequest(
-                "Icon file content does not match its extension".to_string(),
-            ));
         }
         _ => {
             return Err(ApiError::BadRequest(
@@ -363,6 +365,18 @@ pub fn validate_website_icon(file_name: &str, bytes: Vec<u8>) -> ApiResult<Valid
     Ok(ValidatedWebsiteIcon {
         bytes,
         extension: normalized_extension,
+    })
+}
+
+/// 上传和抓取使用相同的文件签名识别二进制图标。
+pub(super) fn binary_icon_extension(bytes: &[u8]) -> Option<&'static str> {
+    Some(match bytes {
+        _ if bytes.starts_with(b"\x89PNG\r\n\x1a\n") => "png",
+        _ if bytes.starts_with(&[0xff, 0xd8, 0xff]) => "jpg",
+        _ if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" => "webp",
+        _ if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") => "gif",
+        _ if bytes.starts_with(&[0x00, 0x00, 0x01, 0x00]) => "ico",
+        _ => return None,
     })
 }
 
@@ -490,7 +504,9 @@ pub async fn create_website_for_user(
         Some(icon) => Some(write_website_icon(user_uuid, &website_uuid, icon).await?),
         None => None,
     };
-    let icon_source = local_icon_path.as_ref().map(|_| "user_uploaded");
+    let icon_source = local_icon_path
+        .as_ref()
+        .map(|_| payload.icon_source.as_str());
     let url_lan = normalize_optional(payload.url_lan.as_ref());
     let description = normalize_optional(payload.description.as_ref());
     let background_color = normalize_optional(payload.background_color.as_ref());
@@ -608,7 +624,7 @@ pub async fn update_website_for_user(
         (
             Some(path.clone()),
             submitted_default_icon.or_else(|| Some(DEFAULT_WEBSITE_ICON.to_string())),
-            Some("user_uploaded".to_string()),
+            Some(payload.icon_source.as_str().to_string()),
         )
     } else if payload.icon_action == WebsiteIconAction::Reset {
         (None, Some(DEFAULT_WEBSITE_ICON.to_string()), None)
@@ -1053,6 +1069,7 @@ mod tests {
 
     fn create_payload(group_uuid: &str) -> CreateWebsitePayload {
         CreateWebsitePayload {
+            icon_source: Default::default(),
             title: "Navix".to_string(),
             url: "https://example.com".to_string(),
             url_lan: None,
@@ -1064,6 +1081,7 @@ mod tests {
 
     fn update_payload(group_uuid: &str, icon_action: WebsiteIconAction) -> UpdateWebsitePayload {
         UpdateWebsitePayload {
+            icon_source: Default::default(),
             title: "Navix updated".to_string(),
             url: "https://example.com/updated".to_string(),
             url_lan: None,
