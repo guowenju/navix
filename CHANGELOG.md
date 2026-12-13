@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### Changed
+
+- GitHub 发布说明新增版本日志链接，方便查看完整变更。
+- 升级构建工具链：Rust `1.100.1`、pnpm `12.29.0`，并启用 esbuild 安装脚本。
+
+### Fixed
+
+- 修复桌面客户端获取站点数据时因图标缺失而弹出请求错误的问题，已获取的站点标题会正常填入表单。
+
 ## [0.5.1](https://github.com/guowenju/navix/compare/0.5.0...0.5.1) - 2026-12-09
 
 ### Changed

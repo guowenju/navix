@@ -1,9 +1,9 @@
 use crate::utils::storage;
-use log::{error, info, warn};
+use log::{info, warn};
 use scraper::{Html, Selector};
 use sha2::{Digest, Sha256};
 use std::fs::{self, create_dir_all};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 use tauri_plugin_http::reqwest::{Client, StatusCode, header};
 use url::Url;
@@ -55,35 +55,45 @@ fn parse_metadata_from_body(body: &str, base_url: &str) -> (Option<String>, Opti
     (title, favicon_url)
 }
 
-/// 从给定的URL抓取网站的标题和图标
+/// 从给定的 URL 抓取网站标题和可选图标。
 #[tauri::command]
 pub async fn fetch_website_metadata(
     app: AppHandle,
     url: String,
     http_client: tauri::State<'_, Client>,
 ) -> Result<WebsiteMetadata, String> {
+    let icons_dir = storage::root_dir(&app).join("icons");
+    fetch_metadata(&http_client, &url, &icons_dir).await
+}
+
+/// 读取网页元数据，图标缺失或下载失败时仍返回已解析的标题。
+async fn fetch_metadata(
+    http_client: &Client,
+    url: &str,
+    icons_dir: &Path,
+) -> Result<WebsiteMetadata, String> {
     info!("Fetching metadata for URL: {url}");
 
-    let (final_url, body) = fetch_body_with_redirects(&http_client, &url).await?;
+    let (final_url, body) = fetch_body_with_redirects(http_client, url).await?;
 
     // 调用同步函数来处理HTML解析，获取线程安全的数据。
     let (title, favicon_url) = parse_metadata_from_body(&body, &final_url);
 
     let local_icon_path = if let Some(fav_url) = favicon_url {
         info!("Found favicon URL: {fav_url}");
-        match download_favicon(&app, &http_client, &fav_url).await {
+        match download_favicon(icons_dir, http_client, &fav_url).await {
             Ok(file_name) => {
                 info!("Successfully downloaded favicon to: {file_name:?}");
                 Some(file_name)
             }
             Err(e) => {
-                error!("Failed to download favicon from {fav_url}: {e}");
-                return Err(format!("Failed to download favicon from {fav_url}: {e}"));
+                warn!("Failed to download favicon from {fav_url}: {e}");
+                None
             }
         }
     } else {
         info!("No favicon URL found for {url}");
-        return Err(format!("No favicon URL found for {url}"));
+        None
     };
 
     Ok(WebsiteMetadata {
@@ -247,7 +257,7 @@ fn find_favicon_url(document: &Html, base_url_str: &str) -> Option<String> {
 
 /// 下载`favicon`并保存到本地
 async fn download_favicon(
-    app: &AppHandle,
+    icons_dir: &Path,
     http_client: &Client,
     url: &str,
 ) -> Result<String, String> {
@@ -281,9 +291,8 @@ async fn download_favicon(
     let file_name = format!("{}.{}", &hash_hex[..16], extension);
 
     // 保存文件
-    let icons_dir = storage::root_dir(app).join("icons");
     if !icons_dir.exists() {
-        create_dir_all(&icons_dir).map_err(|e| e.to_string())?;
+        create_dir_all(icons_dir).map_err(|e| e.to_string())?;
     }
 
     let file_path = icons_dir.join(&file_name);
@@ -381,4 +390,60 @@ pub async fn save_uploaded_icon(app: AppHandle, path: PathBuf) -> Result<String,
 
     // 只返回文件名字符串
     Ok(file_name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::time::Duration;
+
+    /// 验证默认图标返回 404 时仍返回标题，网页返回 404 时则报告错误。
+    #[tokio::test]
+    async fn missing_favicon_preserves_title() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            for (expected_path, status, body) in [
+                ("/", "200 OK", "<title>个人文档空间 · Docs</title>"),
+                ("/favicon.ico", "404 Not Found", ""),
+                ("/missing", "404 Not Found", ""),
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                let mut lines = BufReader::new(&mut stream).lines();
+                let request = lines.next().unwrap().unwrap();
+                assert_eq!(request.split_whitespace().nth(1), Some(expected_path));
+                for line in lines {
+                    if line.unwrap().is_empty() {
+                        break;
+                    }
+                }
+                write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        let client = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap();
+
+        let metadata = fetch_metadata(&client, &base_url, Path::new(""))
+            .await
+            .unwrap();
+        assert_eq!(metadata.title.as_deref(), Some("个人文档空间 · Docs"));
+        assert_eq!(metadata.local_icon_path, None);
+
+        let result = fetch_metadata(&client, &format!("{base_url}/missing"), Path::new("")).await;
+        assert!(matches!(result, Err(error) if error.contains("404 Not Found")));
+        server.join().unwrap();
+    }
 }
