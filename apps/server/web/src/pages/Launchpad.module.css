@@ -545,40 +545,6 @@
     background-color 0.2s ease;
 }
 
-.groupActionButton::after {
-  content: attr(data-tooltip);
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 8px);
-  z-index: 12;
-  max-width: 220px;
-  padding: 6px 9px;
-  border: 1px solid var(--app-card-border);
-  border-radius: 8px;
-  background: var(--app-card-bg-strong);
-  box-shadow: var(--app-shadow-soft);
-  color: var(--app-text-primary);
-  font-size: 0.76rem;
-  font-weight: 500;
-  line-height: 1.2;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transform: translate(-50%, 4px);
-  transition:
-    opacity 0.16s ease,
-    transform 0.16s ease,
-    visibility 0.16s ease;
-}
-
-.groupActionButton[data-tooltip]:hover::after,
-.groupActionButton[data-tooltip]:focus-visible::after {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(-50%, 0);
-}
-
 .groupActionButton svg {
   width: 18px;
   height: 18px;
@@ -1150,10 +1116,6 @@
 }
 
 @media (hover: none) {
-  .groupActionButton::after {
-    display: none;
-  }
-
   .groupActionButton {
     opacity: 1;
   }
@@ -1165,7 +1127,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .groupActionButton,
-  .groupActionButton::after,
   .siteCard,
   .iconActionButton {
     transition: none;

@@ -27,3 +27,68 @@ textarea,
 select {
   font: inherit;
 }
+
+/* 分组操作默认居中，靠近弹窗或屏幕右侧的按钮使用右对齐气泡。 */
+button[data-tooltip] {
+  position: relative;
+}
+
+button[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  z-index: 12;
+  width: max-content;
+  max-width: min(220px, calc(100vw - 24px));
+  padding: 6px 9px;
+  border: 1px solid var(--app-card-border);
+  border-radius: 8px;
+  background: var(--app-card-bg-strong);
+  box-shadow: var(--app-shadow-soft);
+  color: var(--app-text-primary);
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(var(--tooltip-x, -50%), var(--tooltip-y, 4px));
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease,
+    visibility 0.16s ease;
+}
+
+button[data-tooltip-position="top-end"]::after,
+button[data-tooltip-position="bottom-end"]::after {
+  --tooltip-x: 0%;
+  left: auto;
+  right: 0;
+}
+
+button[data-tooltip-position="bottom-end"]::after {
+  --tooltip-y: -4px;
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+
+button[data-tooltip]:enabled:is(:hover, :focus-visible)::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(var(--tooltip-x, -50%), 0);
+}
+
+@media (hover: none) {
+  button[data-tooltip]::after {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button[data-tooltip]::after {
+    transition: none;
+  }
+}

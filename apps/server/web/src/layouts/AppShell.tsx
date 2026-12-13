@@ -90,7 +90,8 @@ const AppShell = () => {
               aria-label={`${t("launchpad.currentMode")}: ${
                 launchpadMode === "wan" ? t("common.wan") : t("common.lan")
               }`}
-              title={`${t("launchpad.currentMode")}: ${
+              data-tooltip-position="bottom-end"
+              data-tooltip={`${t("launchpad.currentMode")}: ${
                 launchpadMode === "wan" ? t("common.wan") : t("common.lan")
               }`}
               onClick={() =>
@@ -144,7 +145,8 @@ const AppShell = () => {
               className={styles.pageActionButton}
               data-ui="control-center-toggle"
               aria-label={t("nav.controlCenter")}
-              title={t("nav.controlCenter")}
+              data-tooltip-position="bottom-end"
+              data-tooltip={t("nav.controlCenter")}
               data-open={isControlCenterOpen}
               onClick={() => {
                 if (isControlCenterOpen) {

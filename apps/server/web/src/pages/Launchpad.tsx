@@ -2844,7 +2844,8 @@ const LaunchpadPage = () => {
                               ? "launchpad-site-fetch-url"
                               : "launchpad-site-fetch-lan"
                           }
-                          title={fetchLabel}
+                          data-tooltip-position="top-end"
+                          data-tooltip={fetchLabel}
                           aria-label={fetchLabel + " · " + label}
                           aria-busy={fetchingAddress === field}
                           disabled={
@@ -2940,7 +2941,8 @@ const LaunchpadPage = () => {
                       onClick={() => iconFileInputRef.current?.click()}
                       disabled={savingSite || fetchingSite}
                       aria-label={t("launchpad.uploadIcon")}
-                      title={t("launchpad.uploadIcon")}
+                      data-tooltip-position="top-end"
+                      data-tooltip={t("launchpad.uploadIcon")}
                     >
                       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <path
@@ -2959,7 +2961,8 @@ const LaunchpadPage = () => {
                       onClick={handleResetSiteIcon}
                       disabled={savingSite || fetchingSite}
                       aria-label={t("launchpad.useDefaultIcon")}
-                      title={t("launchpad.useDefaultIcon")}
+                      data-tooltip-position="top-end"
+                      data-tooltip={t("launchpad.useDefaultIcon")}
                     >
                       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <circle
