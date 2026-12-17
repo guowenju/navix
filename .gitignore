@@ -32,3 +32,6 @@ lerna-debug.log*
 
 # Local skills/config
 */skills/*
+
+# KnowTrace project binding
+/.knowtrace.toml
