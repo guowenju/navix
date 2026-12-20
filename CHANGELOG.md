@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.6.1](https://github.com/guowenju/navix/compare/0.6.0...0.6.1) - 2026-12-20
+
 ### Added
 
 - 服务端开发环境会同时将日志写入控制台和 `target/navix-server/logs/navix-server.log`，重启后可继续查看历史记录。
