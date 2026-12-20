@@ -1,9 +1,8 @@
 use crate::db::pool;
 use crate::db::repo::user_repo;
 use crate::invokes::sync_apply::SyncApplyLock;
-use crate::modules::{logger, telemetry, tray};
+use crate::modules::{logger, tray};
 use crate::utils::{HttpClientConfig, build_http_client};
-use shared_rs::dto::telemetry::LogLevel;
 use tauri::{Manager, Runtime};
 use tauri_plugin_global_shortcut::{Code, Modifiers, ShortcutState};
 
@@ -18,37 +17,16 @@ impl<R: Runtime> CustomInit for tauri::Builder<R> {
 }
 
 pub fn setup(app: &mut tauri::App) {
-    if let Err(e) = tray::create(app) {
-        telemetry::emit_event(
-            "client.app.setup_failed",
-            LogLevel::Error,
-            &telemetry::ensure_trace_id(),
-            std::collections::BTreeMap::from([
-                ("step".to_string(), "tray_create".to_string()),
-                ("message".to_string(), e.to_string()),
-            ]),
-            "setup",
-        );
+    let _ = logger::init(app);
+    if tray::create(app).is_err() {
+        log::warn!("[tray] Failed to create system tray");
     }
 
     tray::listener(app);
 
-    if let Err(e) = logger::init(app) {
-        telemetry::emit_event(
-            "client.app.setup_failed",
-            LogLevel::Error,
-            &telemetry::ensure_trace_id(),
-            std::collections::BTreeMap::from([
-                ("step".to_string(), "logger_init".to_string()),
-                ("message".to_string(), e.to_string()),
-            ]),
-            "setup",
-        );
-    }
-
     #[cfg(desktop)]
     {
-        if let Err(e) = app.handle().plugin(
+        if let Err(_e) = app.handle().plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_shortcuts(["ctrl+shift+x"])
                 .unwrap()
@@ -83,26 +61,9 @@ pub fn setup(app: &mut tauri::App) {
                 })
                 .build(),
         ) {
-            telemetry::emit_event(
-                "client.app.shortcut_failed",
-                LogLevel::Warn,
-                &telemetry::ensure_trace_id(),
-                std::collections::BTreeMap::from([(
-                    "message".to_string(),
-                    format!("global shortcut could not be bound; it may already be in use: {e}"),
-                )]),
-                "setup",
-            );
+            log::warn!("[app] Global shortcut unavailable");
         };
     }
-
-    telemetry::emit_event(
-        "client.app.setup_completed",
-        LogLevel::Info,
-        &telemetry::ensure_trace_id(),
-        std::collections::BTreeMap::new(),
-        "setup",
-    );
 }
 
 pub fn manage(app: &mut tauri::App) {
@@ -113,15 +74,12 @@ pub fn manage(app: &mut tauri::App) {
         user_repo::init_local_db(db_pool.inner()).await?;
         Ok::<_, crate::db::error::DbError>(db_pool)
     })
-    .unwrap_or_else(|err| panic!("Failed to initialize sqlx sqlite pool: {err:?}"));
+    .unwrap_or_else(|err| panic!("Database initialization failed (code={})", err.code()));
     app.manage(db_pool);
     app.manage(SyncApplyLock::default());
 
-    telemetry::emit_event(
-        "client.app.state_ready",
-        LogLevel::Info,
-        &telemetry::ensure_trace_id(),
-        std::collections::BTreeMap::new(),
-        "manage",
+    log::info!(
+        "[app] Application started (version={})",
+        env!("CARGO_PKG_VERSION")
     );
 }

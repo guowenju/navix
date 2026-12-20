@@ -42,11 +42,7 @@ impl SessionManager {
             chunks: HashMap::new(),
         };
         self.sessions.insert(session_id.clone(), session);
-        tracing::info!(
-            "开启新同步会话: Session ID = {}, User UUID = {}",
-            session_id,
-            "..."
-        );
+
         session_id
     }
 
@@ -110,8 +106,6 @@ impl SessionManager {
             .ok_or_else(|| anyhow!("会话 ID '{}' 无效或已完成", session_id))?;
         let session = session.clone();
 
-        tracing::info!("组装同步会话数据: Session ID = {}", session_id);
-
         let mut all_data = SyncDataDto::default();
         let mut local_icons: Vec<String> = Vec::new();
 
@@ -159,11 +153,10 @@ impl SessionManager {
 
     /// 结束会话（消费内存态）。
     pub fn finish_session(&self, session_id: &str) -> Result<()> {
-        let (session_id_owned, _) = self
-            .sessions
+        self.sessions
             .remove(session_id)
             .ok_or_else(|| anyhow!("会话 ID '{}' 无效或已完成", session_id))?;
-        tracing::info!("完成同步会话: Session ID = {}", session_id_owned);
+
         Ok(())
     }
 }

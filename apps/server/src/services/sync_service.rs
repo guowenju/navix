@@ -15,7 +15,6 @@ use sqlx::{Sqlite, Transaction};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use tokio::fs;
-use tracing::{debug, error, info};
 
 /// 在一个事务中处理导航与搜索引擎同步。
 pub async fn process_data_sync(
@@ -24,10 +23,6 @@ pub async fn process_data_sync(
     payload: ClientSyncData,
 ) -> Result<ServerSyncData> {
     if claims.sub != payload.user_uuid {
-        error!(
-            "接口中发送的user_uuid: {} 与token中: {} 不一致！",
-            payload.user_uuid, claims.sub
-        );
         return Err(anyhow::anyhow!("非法的用户！"));
     }
     let mut tx = pool.begin().await?;
@@ -39,7 +34,6 @@ pub async fn process_data_sync(
         &payload.sync_data.website_groups,
     )
     .await?;
-    info!("{website_groups_count} 个网站分组已处理完毕！");
 
     let websites_count = process_websites(
         &mut tx,
@@ -49,7 +43,6 @@ pub async fn process_data_sync(
         &payload.sync_data.website_groups,
     )
     .await?;
-    info!("{websites_count} 个站点数据已处理完毕！");
 
     let search_engines_count = process_search_engines(
         &mut tx,
@@ -58,9 +51,7 @@ pub async fn process_data_sync(
         &payload.sync_data.search_engines,
     )
     .await?;
-    info!("{search_engines_count} 个搜索引擎已处理完毕！");
 
-    info!("开始查找需要增量同步的数据...");
     let sync_data =
         fetch_records_after_client_rev(&mut tx, &payload.user_uuid, payload.last_synced_rev)
             .await?;
@@ -99,7 +90,6 @@ async fn fetch_records_after_client_rev(
         .bind(user_uuid)
         .fetch_all(&mut **tx)
         .await?;
-    info!("{:?} 个网站分组需要增量同步！", website_groups.len());
 
     let websites_sql = format!(
         "SELECT uuid, group_uuid, title, url, url_lan, default_icon, local_icon_path, background_color, description, sort_order, is_deleted, rev, updated_at FROM {} WHERE rev > ? AND user_uuid = ?",
@@ -110,7 +100,6 @@ async fn fetch_records_after_client_rev(
         .bind(user_uuid)
         .fetch_all(&mut **tx)
         .await?;
-    info!("{:?} 个站点需要增量同步！", websites.len());
 
     let search_engines_sql = format!(
         "SELECT uuid, name, url_template, default_icon, local_icon_path, is_default, sort_order, is_deleted, rev, updated_at FROM {} WHERE rev > ? AND user_uuid = ?",
@@ -121,7 +110,6 @@ async fn fetch_records_after_client_rev(
         .bind(user_uuid)
         .fetch_all(&mut **tx)
         .await?;
-    info!("{:?} 个搜索引擎需要增量同步！", search_engines.len());
 
     Ok(SyncDataDto {
         website_groups,
@@ -136,8 +124,6 @@ async fn process_website_groups(
     last_synced_rev: i64,
     groups: &[WebsiteGroupDto],
 ) -> Result<usize> {
-    let table_name: String = TableName::WebsiteGroups.to_string();
-    info!("开始处理【{table_name}】表的数据...");
     let mut count: usize = 0;
     for group in groups {
         let exists =
@@ -150,21 +136,10 @@ async fn process_website_groups(
             if status.is_deleted != 0 && group.is_deleted == 0 {
                 continue;
             }
-            if status.rev > last_synced_rev {
-                debug!(
-                    "{} 表中 {} 在客户端上次同步后已被服务器更新（server_rev={}, last_synced_rev={}），跳过客户端更新。",
-                    table_name, group.uuid, status.rev, last_synced_rev
-                );
-            } else if group.rev > status.rev {
+            if status.rev <= last_synced_rev && group.rev > status.rev {
                 count += update_sync_website_group(tx, user_uuid, group).await?;
-            } else {
-                debug!(
-                    "{} 表中 {} 的服务器 rev({}) 更新领先客户端 rev({})，跳过客户端更新。",
-                    table_name, group.uuid, status.rev, group.rev
-                );
             }
         } else {
-            debug!("{} 表中 {} 数据不存在，插入...", table_name, group.uuid);
             count += insert_sync_website_group(tx, user_uuid, group).await?;
         }
     }
@@ -177,7 +152,7 @@ async fn update_sync_website_group(
     group: &WebsiteGroupDto,
 ) -> Result<usize> {
     let table_name = TableName::WebsiteGroups;
-    debug!("{} 表中 {} 数据比服务器新，更新...", table_name, group.uuid);
+
     let sql = format!(
         "UPDATE {table_name} SET name = ?, description = ?, sort_order = ?, is_deleted = ? WHERE uuid = ? AND user_uuid = ?"
     );
@@ -203,11 +178,6 @@ async fn insert_sync_website_group(
     let name_exists = group.is_deleted == 0
         && website_group_name_exists_for_user(tx, &group.name, user_uuid).await?;
     if name_exists {
-        debug!(
-            "{} 表中已存在名为 '{}' 的分组，新传入的 UUID {} 将不被插入。将更新服务器端同名分组的时间戳以强制同步。",
-            table_name, group.name, group.uuid
-        );
-
         let now = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
         let touch_sql = format!(
             "UPDATE {table_name} SET updated_at = ? WHERE name = ? AND user_uuid = ? AND is_deleted = 0"
@@ -247,8 +217,6 @@ async fn process_websites(
     websites: &[WebsitesDto],
     groups: &[WebsiteGroupDto],
 ) -> Result<usize> {
-    let table_name: String = TableName::Websites.to_string();
-    info!("开始处理【{table_name}】表的数据...");
     let mut count: usize = 0;
     for website in websites {
         let exists =
@@ -261,21 +229,10 @@ async fn process_websites(
             if status.is_deleted != 0 && website.is_deleted == 0 {
                 continue;
             }
-            if status.rev > last_synced_rev {
-                debug!(
-                    "{} 表中 {} 在客户端上次同步后已被服务器更新（server_rev={}, last_synced_rev={}），跳过客户端更新。",
-                    table_name, website.uuid, status.rev, last_synced_rev
-                );
-            } else if website.rev > status.rev {
+            if status.rev <= last_synced_rev && website.rev > status.rev {
                 count += update_sync_website(tx, user_uuid, website).await?;
-            } else {
-                debug!(
-                    "{} 表中 {} 的服务器 rev({}) 更新领先客户端 rev({})，跳过客户端更新。",
-                    table_name, website.uuid, status.rev, website.rev
-                );
             }
         } else {
-            debug!("{} 表中 {} 数据不存在，插入...", table_name, website.uuid);
             count += insert_sync_website(tx, user_uuid, website, groups).await?;
         }
     }
@@ -288,10 +245,7 @@ async fn update_sync_website(
     website: &WebsitesDto,
 ) -> Result<usize> {
     let table_name = TableName::Websites;
-    debug!(
-        "{} 表中 {} 数据比服务器新，更新...",
-        table_name, website.uuid
-    );
+
     let parent_deleted =
         query_record_status_by_uuid(tx, &website.group_uuid, user_uuid, TableName::WebsiteGroups)
             .await?
@@ -335,11 +289,6 @@ async fn insert_sync_website(
     let final_group_uuid = if group_uuid_exists {
         website.group_uuid.clone()
     } else {
-        debug!(
-            "网站 {} 所属的分组 UUID {} 在服务器上不存在，将尝试按名称重定向。",
-            website.uuid, website.group_uuid
-        );
-
         let group_name = groups
             .iter()
             .find(|g| g.uuid == website.group_uuid)
@@ -347,18 +296,8 @@ async fn insert_sync_website(
 
         if let Some(name) = group_name {
             match get_group_uuid_by_name(tx, user_uuid, name).await {
-                Ok(server_uuid) => {
-                    info!(
-                        "成功将网站 {} 重定向到服务器分组 '{}' (UUID: {})",
-                        website.uuid, name, server_uuid
-                    );
-                    server_uuid
-                }
-                Err(e) => {
-                    error!(
-                        "为网站 {} 重定向分组时发生严重错误：{}。该网站数据将丢失。",
-                        website.uuid, e
-                    );
+                Ok(server_uuid) => server_uuid,
+                Err(_) => {
                     return Err(anyhow::anyhow!(
                         "无法为网站 {} 找到对应的服务器分组 '{}'",
                         website.uuid,
@@ -367,10 +306,6 @@ async fn insert_sync_website(
                 }
             }
         } else {
-            error!(
-                "为网站 {} 重定向分组时，无法在客户端数据中找到其分组名称。该网站数据将丢失。",
-                website.uuid
-            );
             return Err(anyhow::anyhow!(
                 "数据不一致：网站 {} 的分组信息缺失",
                 website.uuid
@@ -418,19 +353,14 @@ async fn process_search_engines(
     search_engines: &[SearchEngineDto],
 ) -> Result<usize> {
     let table_name = TableName::SearchEngines;
-    info!("开始处理【{}】表的数据...", table_name);
+
     let mut count = 0;
     for engine in search_engines {
         let exists = record_exists_by_uuid(tx, &engine.uuid, user_uuid, table_name).await?;
         if exists {
             let status =
                 query_record_status_by_uuid(tx, &engine.uuid, user_uuid, table_name).await?;
-            if status.rev > last_synced_rev {
-                debug!(
-                    "{} 表中 {} 在客户端上次同步后已被服务器更新（server_rev={}, last_synced_rev={}），跳过客户端更新。",
-                    table_name, engine.uuid, status.rev, last_synced_rev
-                );
-            } else if engine.rev > status.rev {
+            if status.rev <= last_synced_rev && engine.rev > status.rev {
                 count += update_search_engine(tx, user_uuid, engine).await?;
             }
         } else {
@@ -446,10 +376,7 @@ async fn update_search_engine(
     engine: &SearchEngineDto,
 ) -> Result<usize> {
     let table_name = TableName::SearchEngines;
-    debug!(
-        "{} 表中 {} 数据比服务器新，更新...",
-        table_name, engine.uuid
-    );
+
     let sql = format!(
         "UPDATE {table_name} SET name = ?, url_template = ?, default_icon = ?, local_icon_path = ?, is_default = ?, sort_order = ?, is_deleted = ?, updated_at = ? WHERE uuid = ? AND user_uuid = ?"
     );
@@ -477,10 +404,6 @@ async fn insert_search_engine(
     let table_name = TableName::SearchEngines;
     let name_exists = search_engine_name_exists_for_user(tx, &engine.name, user_uuid).await?;
     if name_exists {
-        debug!(
-            "{} 表中已存在名为 '{}' 的搜索引擎，新传入的 UUID {} 将不被插入。将更新服务器端同名记录的时间戳以强制同步。",
-            table_name, engine.name, engine.uuid
-        );
         let now = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
         let touch_sql =
             format!("UPDATE {table_name} SET updated_at = ? WHERE name = ? AND user_uuid = ?");

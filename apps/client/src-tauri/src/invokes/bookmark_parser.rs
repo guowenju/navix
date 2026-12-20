@@ -3,7 +3,6 @@
 //! 主要功能是通过 `bookmark_parser` 函数实现，它会读取文件内容，
 //! 并将其解析成一个由 `BookmarkGroup` 构成的层级结构，方便后续处理和使用。
 
-use log::debug;
 use scraper::{ElementRef, Html, Selector};
 use std::fs;
 use std::path::PathBuf;
@@ -51,8 +50,6 @@ pub async fn bookmark_parser(path: PathBuf) -> Result<Vec<BookmarkGroup>, String
     // Netscape 格式通过一个特殊的 `PERSONAL_TOOLBAR_FOLDER` 属性来标记根文件夹
     let toolbar_folder_selector = Selector::parse(r#"h3[PERSONAL_TOOLBAR_FOLDER="true"]"#).unwrap();
     if let Some(toolbar_h3) = document.select(&toolbar_folder_selector).next() {
-        debug!("找到根目录: {:?}", toolbar_h3.inner_html());
-
         // 4. 找到根文件夹的父级 <dt> 节点，因为内容 <dl> 是它的子节点
         if let Some(toolbar_dt) = toolbar_h3.parent_element() {
             let content_selector = Selector::parse("dl").unwrap();

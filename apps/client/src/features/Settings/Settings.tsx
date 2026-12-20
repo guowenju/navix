@@ -98,8 +98,8 @@ const PersonalizationSettings: React.FC = () => {
           setMinimizeOnCloseEnabled(isMinimizeOnClose);
           setStartMinimizedEnabled(isStartMinimized);
         }
-      } catch (error) {
-        log.error(`检查设置状态失败: ${String(error)}`);
+      } catch {
+        log.warn("[settings] Failed to read settings");
       } finally {
         if (isMounted) {
           setIsLoading(false);
@@ -123,8 +123,8 @@ const PersonalizationSettings: React.FC = () => {
         await disable();
       }
       setAutostartEnabled(shouldEnable);
-    } catch (error) {
-      log.error(`设置自启动失败: ${String(error)}`);
+    } catch {
+      log.warn("[settings] Failed to update automatic startup");
       setAutostartEnabled(!shouldEnable);
     }
   };

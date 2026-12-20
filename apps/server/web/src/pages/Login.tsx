@@ -52,7 +52,7 @@ const LoginPage = () => {
         }
         setInitialized(resp.data?.initialized ?? true);
       } catch (err) {
-        log.error("运行期错误", err);
+        log.warn("[auth] Failed to check setup status");
         if (!active) {
           return;
         }
@@ -119,7 +119,7 @@ const LoginPage = () => {
       } else {
         setError(t("auth.requestFailed"));
       }
-      log.error("运行期错误", err);
+      log.warn("[auth] Authentication failed");
     }
   };
 

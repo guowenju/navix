@@ -1,9 +1,8 @@
 use crate::db::error::DbResult;
 use crate::modules;
-use shared_rs::dto::telemetry::LogLevel;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{Executor, SqlitePool};
-use std::collections::BTreeMap;
+
 use std::fs;
 use std::path::Path;
 use std::time::Duration;
@@ -28,30 +27,7 @@ impl DbPool {
 
 pub async fn init(app: &tauri::App) -> DbResult<DbPool> {
     let db_file = modules::db::database_file_path(app);
-    let trace_id = modules::telemetry::ensure_trace_id();
-    let db_file_value = db_file.display().to_string();
-
-    modules::telemetry::emit_event(
-        "client.db.init_started",
-        LogLevel::Info,
-        &trace_id,
-        BTreeMap::from([
-            ("db_path".to_string(), db_file_value.clone()),
-            (
-                "max_connections".to_string(),
-                DB_MAX_CONNECTIONS.to_string(),
-            ),
-            (
-                "acquire_timeout_secs".to_string(),
-                DB_ACQUIRE_TIMEOUT_SECS.to_string(),
-            ),
-            (
-                "busy_timeout_ms".to_string(),
-                DB_BUSY_TIMEOUT_MS.to_string(),
-            ),
-        ]),
-        "init",
-    );
+    let start = std::time::Instant::now();
 
     let result: DbResult<DbPool> = async {
         ensure_parent_dir(&db_file)?;
@@ -81,23 +57,13 @@ pub async fn init(app: &tauri::App) -> DbResult<DbPool> {
     .await;
 
     match &result {
-        Ok(_) => modules::telemetry::emit_event(
-            "client.db.init_completed",
-            LogLevel::Info,
-            &trace_id,
-            BTreeMap::from([("db_path".to_string(), db_file_value)]),
-            "init",
+        Ok(_) => log::info!(
+            "[database] Database initialized (duration={})",
+            shared_rs::logging::duration(start.elapsed())
         ),
-        Err(err) => modules::telemetry::emit_event(
-            "client.db.init_failed",
-            LogLevel::Error,
-            &trace_id,
-            BTreeMap::from([
-                ("db_path".to_string(), db_file_value),
-                ("code".to_string(), err.code().to_string()),
-                ("message".to_string(), err.message().to_string()),
-            ]),
-            "init",
+        Err(err) => log::error!(
+            "[database] Database initialization failed (code={})",
+            err.code()
         ),
     }
 

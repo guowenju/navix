@@ -29,7 +29,7 @@ export async function getIconsDir(): Promise<string> {
 export async function ensureAppRootDirExists(): Promise<void> {
   const dir = await getAppConfigDir();
   if (!(await exists(dir))) {
-    log.info(`Application root directory does not exist, creating: ${dir}`);
+    log.debug("[storage] Creating application directory");
     await mkdir(dir, { recursive: true });
   }
 }

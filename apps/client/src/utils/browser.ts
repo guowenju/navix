@@ -15,7 +15,7 @@ export const openLink = async (url: string): Promise<void> => {
     } else {
       await openUrl(url, browser);
     }
-  } catch (error) {
-    log.error(`打开链接失败: ${url}, 错误: ${String(error)}`);
+  } catch {
+    log.warn("[browser] Failed to open link");
   }
 };

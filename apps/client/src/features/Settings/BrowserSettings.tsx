@@ -53,8 +53,8 @@ const BrowserSettings: React.FC = () => {
         ];
 
         setBrowserOptions(options);
-      } catch (error) {
-        log.error(`加载浏览器设置失败: ${String(error)}`);
+      } catch {
+        log.warn("[settings] Failed to load browser settings");
         // 如果检测失败，提供基础选项
         setBrowserOptions([
           { value: "default", label: t("settingsPage.browser.default") },

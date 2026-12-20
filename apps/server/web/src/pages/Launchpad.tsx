@@ -582,7 +582,7 @@ const LaunchpadPage = () => {
         void navigate("/login");
         return false;
       }
-      log.error("运行期错误", err);
+      log.warn("[sites] Failed to load sites");
       setError(t("launchpad.fetchFailed"));
       return false;
     } finally {
@@ -1190,11 +1190,11 @@ const LaunchpadPage = () => {
               delete next[site.uuid];
               return next;
             });
-          } catch (err) {
+          } catch {
             if (controller.signal.aborted) {
               return;
             }
-            log.error("拉取站点图标失败", err);
+            log.debug("[sites] Site icon unavailable");
             setIconErrors((prev) => ({
               ...prev,
               [site.uuid]: site.local_icon_path as string,
@@ -1679,7 +1679,7 @@ const LaunchpadPage = () => {
         void navigate("/login");
         return;
       }
-      log.error("Failed to update website order", error);
+      log.warn("[sites] Failed to save site order");
       restoreSortingSnapshot();
       setSortError({
         groupUuid,
@@ -1846,7 +1846,7 @@ const LaunchpadPage = () => {
         void navigate("/login");
         return;
       }
-      log.error("运行期错误", err);
+      log.warn("[sites] Failed to delete site");
       setSiteDeleteFailed(true);
     } finally {
       deleteInFlightRef.current = false;
@@ -1935,7 +1935,7 @@ const LaunchpadPage = () => {
         void navigate("/login");
         return;
       }
-      log.error("运行期错误", err);
+      log.warn("[sites] Failed to save site");
       setSiteFormError(
         editSite.uuid ? t("launchpad.saveFailed") : t("launchpad.createFailed"),
       );

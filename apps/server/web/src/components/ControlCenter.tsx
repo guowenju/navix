@@ -363,7 +363,7 @@ const ControlCenter = ({
           onLogout();
           return;
         }
-        log.error("运行期错误", error);
+        log.warn("[account] Failed to load account information");
         setAdminError(t("admin.fetchUsersFailed"));
       } finally {
         if (mode === "refresh") {
@@ -552,7 +552,7 @@ const ControlCenter = ({
         onLogout();
         return;
       }
-      log.error("运行期错误", error);
+      log.warn("[account] Username update failed");
       setUsernameMessage({ text: t("settings.requestFailed"), type: "error" });
     }
   };
@@ -601,7 +601,7 @@ const ControlCenter = ({
         onLogout();
         return;
       }
-      log.error("运行期错误", error);
+      log.warn("[account] Password update failed");
       setPasswordMessage({ text: t("settings.requestFailed"), type: "error" });
     }
   };
@@ -638,7 +638,7 @@ const ControlCenter = ({
         onLogout();
         return;
       }
-      log.error("运行期错误", error);
+      log.warn("[account] Account action failed");
       setAdminError((error as Error).message || t("admin.actionFailed"));
     }
   };
@@ -671,7 +671,7 @@ const ControlCenter = ({
         onLogout();
         return;
       }
-      log.error("运行期错误", error);
+      log.warn("[account] Failed to create account");
       setAdminError((error as Error).message || t("admin.createUserFailed"));
     }
   };
@@ -716,9 +716,9 @@ const ControlCenter = ({
       window.setTimeout(() => {
         window.location.reload();
       }, 400);
-    } catch (error) {
+    } catch {
       removeStoredAccountSession(session.userUuid);
-      log.error("运行期错误", error);
+      log.warn("[account] Account switch failed");
       setAccountSwitchMessage({
         text: t("auth.accountSwitchFailed"),
         type: "error",

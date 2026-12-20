@@ -4,7 +4,7 @@ import {
   writeTextFile,
   mkdir,
 } from "@tauri-apps/plugin-fs";
-import { log, toErrorMessage } from "./logger";
+import { log } from "./logger";
 import { getAppConfigDir, getStoragePaths } from "./fs";
 
 // 定义浏览器类型
@@ -45,10 +45,8 @@ async function readConfig(): Promise<AppConfig> {
         return parsed as AppConfig;
       }
     }
-  } catch (error) {
-    log.error(
-      `Failed to read or parse config file: ${configFile}, error: ${toErrorMessage(error)}`,
-    );
+  } catch {
+    log.warn("[settings] Cannot read configuration");
   }
   return {}; // 如果文件不存在或发生错误，返回一个空配置对象
 }
@@ -69,11 +67,9 @@ async function writeConfig(config: AppConfig): Promise<void> {
     }
     // 写入文件
     await writeTextFile(configFile, JSON.stringify(config, null, 2));
-    log.debug(`Config saved successfully: ${configFile}`);
-  } catch (error) {
-    log.error(
-      `Failed to write config file: ${configFile}, error: ${toErrorMessage(error)}`,
-    );
+    log.debug("[settings] Configuration saved");
+  } catch {
+    log.warn("[settings] Cannot save configuration");
   }
 }
 

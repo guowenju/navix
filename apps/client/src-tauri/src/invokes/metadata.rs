@@ -1,5 +1,5 @@
 use crate::utils::storage;
-use log::{info, warn};
+
 use sha2::{Digest, Sha256};
 use shared_rs::metadata::{
     allow_403_for, find_meta_refresh_url, parse_metadata_from_body, resolve_redirect_url,
@@ -44,27 +44,20 @@ async fn fetch_metadata(
     url: &str,
     icons_dir: &Path,
 ) -> Result<WebsiteMetadata, String> {
-    info!("Fetching metadata for URL: {url}");
-
     let (final_url, body) = fetch_body_with_redirects(http_client, url).await?;
 
     // 调用同步函数来处理HTML解析，获取线程安全的数据。
     let (title, favicon_url) = parse_metadata_from_body(&body, &final_url);
 
     let local_icon_path = if let Some(fav_url) = favicon_url {
-        info!("Found favicon URL: {fav_url}");
         match download_favicon(icons_dir, http_client, &fav_url).await {
-            Ok(file_name) => {
-                info!("Successfully downloaded favicon to: {file_name:?}");
-                Some(file_name)
-            }
-            Err(e) => {
-                warn!("Failed to download favicon from {fav_url}: {e}");
+            Ok(file_name) => Some(file_name),
+            Err(_) => {
+                log::warn!("[metadata] Failed to download site icon");
                 None
             }
         }
     } else {
-        info!("No favicon URL found for {url}");
         None
     };
 
@@ -105,10 +98,6 @@ async fn fetch_body_with_redirects(
                 && let Ok(location) = location.to_str()
                 && let Some(next_url) = resolve_redirect_url(&current_url, location)
             {
-                warn!(
-                    "HTTP redirect {} -> {} (status {})",
-                    current_url, next_url, status
-                );
                 current_url = next_url;
                 redirect_count += 1;
                 continue;
@@ -124,7 +113,6 @@ async fn fetch_body_with_redirects(
             // OK
         } else if status == StatusCode::FORBIDDEN && allow_403_for(&current_url) {
             // 特定 URL 允许 403
-            warn!("Received 403 but allowed by policy {current_url}");
         } else {
             return Err(format!("Request failed with status: {}", status));
         }
@@ -132,10 +120,6 @@ async fn fetch_body_with_redirects(
         let body = response.text().await.map_err(|e| e.to_string())?;
 
         if let Some(meta_refresh_url) = find_meta_refresh_url(&body, &current_url) {
-            warn!(
-                "Meta refresh redirect {} -> {}",
-                current_url, meta_refresh_url
-            );
             current_url = meta_refresh_url;
             redirect_count += 1;
             continue;
@@ -190,9 +174,6 @@ async fn download_favicon(
     // 如果文件已存在，则跳过写入，节省磁盘IO
     if !file_path.exists() {
         fs::write(&file_path, &bytes).map_err(|e| e.to_string())?;
-        info!("Saved new icon: {file_name}");
-    } else {
-        info!("Icon already exists, skipping write: {file_name}");
     }
 
     Ok(file_name)
@@ -242,8 +223,6 @@ fn get_extension_from_url(url: &str) -> Option<&'static str> {
 /// 这可以防止文件名冲突和重复存储相同内容的图片。
 #[tauri::command]
 pub async fn save_uploaded_icon(app: AppHandle, path: PathBuf) -> Result<String, String> {
-    info!("Processing uploaded icon: {path:?}");
-
     // 读取文件内容
     let bytes = fs::read(&path).map_err(|e| format!("Failed to read uploaded file: {e}"))?;
 
@@ -273,9 +252,6 @@ pub async fn save_uploaded_icon(app: AppHandle, path: PathBuf) -> Result<String,
     // 如果文件不存在，则写入文件
     if !file_path.exists() {
         fs::write(&file_path, &bytes).map_err(|e| e.to_string())?;
-        info!("Saved new uploaded icon: {file_name}");
-    } else {
-        info!("Uploaded icon already exists, skipping write: {file_name}");
     }
 
     // 只返回文件名字符串

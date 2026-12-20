@@ -1,10 +1,6 @@
 import * as tauriLog from "@tauri-apps/plugin-log";
-import {
-  createFrontendTelemetryLogger,
-  LogLevel,
-  normalizeEventName,
-} from "@navix/shared-ts";
-
+import { createLogger } from "@navix/shared-ts";
+/** 提取供业务和界面使用的异常文本，禁止直接写入日志。 */
 export function toErrorMessage(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
@@ -21,48 +17,5 @@ export function toErrorMessage(error: unknown): string {
   }
 }
 
-const telemetry = createFrontendTelemetryLogger({
-  app: "client",
-  appVersion: "unknown",
-  sink: (record) => {
-    const line = JSON.stringify(record);
-    if (record.level === LogLevel.Debug) {
-      return tauriLog.debug(line);
-    }
-    if (record.level === LogLevel.Warn) {
-      return tauriLog.warn(line);
-    }
-    if (record.level === LogLevel.Error || record.level === LogLevel.Fatal) {
-      return tauriLog.error(line);
-    }
-    return tauriLog.info(line);
-  },
-});
-
-const logRaw = (level: LogLevel, message: string) =>
-  telemetry.track("frontend.log.update", {
-    level,
-    payload: { message },
-  });
-
-export const log = {
-  debug(message: string): void {
-    void logRaw(LogLevel.Debug, message);
-  },
-  info(message: string): void {
-    void logRaw(LogLevel.Info, message);
-  },
-  warn(message: string): void {
-    void logRaw(LogLevel.Warn, message);
-  },
-  error(message: string): void {
-    void logRaw(LogLevel.Error, message);
-  },
-  telemetry(
-    level: LogLevel,
-    event: string,
-    payload: Record<string, unknown> = {},
-  ): void {
-    void telemetry.track(normalizeEventName(event), { level, payload });
-  },
-};
+/** 宿主负责前缀、文件轮转和多端输出。 */
+export const log = createLogger((level, message) => tauriLog[level](message));

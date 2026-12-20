@@ -679,15 +679,11 @@ pub async fn update_website_for_user(
 
     if previous_icon_path != local_icon_path
         && let Some(previous_file_name) = previous_icon_path
-        && let Err(error) = remove_icon_if_unreferenced(pool, user_uuid, &previous_file_name).await
+        && remove_icon_if_unreferenced(pool, user_uuid, &previous_file_name)
+            .await
+            .is_err()
     {
-        tracing::warn!(
-            user_uuid,
-            website_uuid,
-            file_name = previous_file_name,
-            error = ?error,
-            "Website was updated, but the old icon could not be removed"
-        );
+        tracing::warn!("[storage] Failed to remove unused site icon");
     }
 
     Ok(NavigationWebsite {

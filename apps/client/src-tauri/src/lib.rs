@@ -6,36 +6,16 @@ pub mod types;
 pub mod utils;
 
 use crate::db::pool::DbPool;
-use shared_rs::dto::telemetry::LogLevel;
-use std::collections::BTreeMap;
 use tauri::Manager;
 use tauri::RunEvent;
 
 fn close_db_pool(app: &tauri::AppHandle) {
-    let trace_id = crate::modules::telemetry::ensure_trace_id();
-    let db_file = crate::modules::db::database_file_path_from_handle(app);
-    let db_path = db_file.display().to_string();
-
-    crate::modules::telemetry::emit_event(
-        "client.db.close_started",
-        LogLevel::Info,
-        &trace_id,
-        BTreeMap::from([("db_path".to_string(), db_path.clone())]),
-        "close",
-    );
-
     let db_pool = app.state::<DbPool>().inner().clone();
     tauri::async_runtime::block_on(async move {
         db_pool.close().await;
     });
 
-    crate::modules::telemetry::emit_event(
-        "client.db.close_completed",
-        LogLevel::Info,
-        &trace_id,
-        BTreeMap::from([("db_path".to_string(), db_path)]),
-        "close",
-    );
+    log::info!("[database] Connection pool closed");
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

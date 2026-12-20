@@ -91,8 +91,8 @@ const WebsiteItemForm: React.FC<WebsiteItemFormProps> = ({
         onFetchSuccess(); // 获取图标成功后，调用回调函数刷新图标
         setIsIconInvalid(false); // 重新获取图标后重置无效状态
       }
-    } catch (error) {
-      log.error(`Failed to fetch metadata: ${String(error)}`);
+    } catch {
+      log.warn("[sites] Failed to fetch site metadata");
       openAlert({
         title: t("launchpad.fetchMetaErrorTitle"),
         message: t("launchpad.fetchMetaErrorMessage"),
@@ -130,7 +130,7 @@ const WebsiteItemForm: React.FC<WebsiteItemFormProps> = ({
           onFetchSuccess();
           setIsIconInvalid(false);
         } catch (uploadError) {
-          log.error(`Failed to upload icon: ${String(uploadError)}`);
+          log.warn("[sites] Failed to upload site icon");
           openAlert({
             title: "上传失败",
             message: `无法保存图标文件: ${String(uploadError)}`,
@@ -140,8 +140,8 @@ const WebsiteItemForm: React.FC<WebsiteItemFormProps> = ({
           setIsFetching(false);
         }
       }
-    } catch (e) {
-      log.error(`File dialog error: ${String(e)}`);
+    } catch {
+      log.warn("[sites] Cannot open file picker");
     }
   };
 

@@ -50,8 +50,8 @@ function parseJwt(token: string): Claims | null {
       return parsed as Claims;
     }
     return null;
-  } catch (error) {
-    log.error(`JWT 解析失败: ${String(error)}`);
+  } catch {
+    log.warn("[auth] Invalid session token");
     return null;
   }
 }
@@ -85,7 +85,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
    */
   const incrementDataVersion = useCallback(() => {
     setDataVersion((v) => v + 1);
-    log.info("数据版本号已更新，将触发相关组件的数据刷新");
   }, []);
 
   const refreshAvailableUsers = useCallback(async () => {
@@ -129,7 +128,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   /** 切换用户 */
   const switchActiveUser = useCallback((user: User) => {
     setActiveSessionUser(user);
-    log.info(`已切换当前用户为: ${user.username}`);
+    log.info("[auth] Active account changed");
   }, []);
 
   /**
@@ -178,9 +177,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         await refreshAvailableUsers();
         switchActiveUser(newUser);
 
-        log.info(`登录成功，用户: ${newUser.username}`);
+        log.info("[auth] Sign-in succeeded");
       } catch (error: unknown) {
-        log.error(`登录失败，错误信息: ${String(error)}`);
+        log.warn("[auth] Sign-in failed");
         if (error instanceof AppException) {
           const message = error.message || "登录失败";
           throw createErrorWithCause(message, error);
@@ -204,7 +203,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           switchActiveUser(anonymousUser);
         }
       }
-      log.info(`用户 ${uuid} 已被登出。`);
+      log.info("[auth] Signed out");
     },
     [activeUser, refreshAvailableUsers, switchActiveUser],
   );
@@ -232,7 +231,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
 
       incrementDataVersion();
-      log.info(`用户 ${uuid} 及其本地数据已被删除。`);
     },
     [activeUser, incrementDataVersion, refreshAvailableUsers, switchActiveUser],
   );
@@ -255,9 +253,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             ? { ...user, serverAddress: trimmedAddress }
             : user,
         ),
-      );
-      log.info(
-        `用户 ${activeUser.username} (${activeUser.uuid}) 的服务器地址已更新。`,
       );
     },
     [activeUser, setAvailableUsers],

@@ -169,8 +169,7 @@ cargo test --workspace
 - [更新日志](CHANGELOG.md)
 - [客户端文档](docs/client-app.md)
 - [服务端文档](docs/server.md)
-- [可观测性规范](docs/observability.md)
-- [Telemetry / 日志规范](docs/telemetry-logging-spec.md)
+- [运行日志规范](docs/observability.md)
 
 ## 许可证
 

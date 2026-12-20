@@ -140,8 +140,8 @@ mod tests {
     use super::{
         protected_admin_api_v1, protected_api_v1_protected, public_api_router, state_api_router,
     };
-    use crate::api::middleware::telemetry::{
-        REQUEST_ID_HEADER, TRACE_ID_HEADER, request_telemetry_layer,
+    use crate::api::middleware::request_trace::{
+        REQUEST_ID_HEADER, TRACE_ID_HEADER, request_trace_layer,
     };
     use crate::api::routes::AppState;
     use crate::api::routes::jwt;
@@ -196,7 +196,7 @@ mod tests {
             .nest("/api", state_api_router().with_state(Arc::clone(&state)))
             .merge(protected)
             .merge(admin_protected)
-            .layer(middleware::from_fn(request_telemetry_layer));
+            .layer(middleware::from_fn(request_trace_layer));
 
         (app, pool)
     }
@@ -574,7 +574,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn telemetry_headers_are_propagated_and_generated() {
+    async fn request_trace_headers_are_propagated_and_generated() {
         let (app, _pool) = create_test_app().await;
 
         let req = Request::builder()

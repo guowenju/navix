@@ -32,7 +32,7 @@ async function ensureDefaultDataIsInitialized(): Promise<void> {
     await ensureDefaultLaunchpadData(ANONYMOUS_USER_UUID);
   } catch (error) {
     initializationAttempted = false;
-    log.error(`初始化默认导航数据失败: ${String(error)}`);
+    log.warn("[sites] Failed to initialize default sites");
     throw error;
   }
 }
@@ -47,10 +47,6 @@ export async function getLaunchpadData(
   const response = await getLaunchpadDataRecord(userUuid);
   const groups = response.data?.groups ?? [];
 
-  if (groups.length === 0) {
-    log.warn(`通过用户uuid ${userUuid} 未找到分组数据。`);
-    return { groups: [], items: [] };
-  }
   return { groups, items: response.data?.items ?? [] };
 }
 
@@ -74,7 +70,6 @@ export async function deleteGroup(groupUuid: string): Promise<void> {
 export async function saveItem(item: Partial<WebsiteItem>): Promise<void> {
   if (!item.uuid && !item.user_uuid) {
     const message = "新增网站项时必须提供 user_uuid！";
-    log.error(message);
     throw new Error(message);
   }
   await saveWebsiteItem(item);

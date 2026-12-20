@@ -16,19 +16,14 @@ import {
   APP_ERROR_CODES,
   appExceptionFromResponse,
   createAppException,
-  createFrontendTelemetryLogger,
+  createRequestTrace,
   isAppException,
 } from "@navix/shared-ts";
 import { ANONYMOUS_USER_UUID } from "./user";
 import { getActiveSessionUser, refreshActiveSession } from "./authSession";
 import { log, toErrorMessage } from "@/utils/logger";
 
-const telemetry = createFrontendTelemetryLogger({
-  app: "client",
-  appVersion:
-    (import.meta as { env?: { VITE_APP_VERSION?: string } }).env
-      ?.VITE_APP_VERSION ?? "unknown",
-});
+const requestTrace = createRequestTrace();
 
 // --- 类型定义 ---
 
@@ -118,7 +113,7 @@ export async function apiClient<T>(
   if (!headers.has("Authorization") && activeUser?.token) {
     headers.set("Authorization", `Bearer ${activeUser.token}`);
   }
-  const tracedHeaders = telemetry.withTraceHeaders(headers);
+  const tracedHeaders = requestTrace.withTraceHeaders(headers);
 
   // 3. 准备请求体
   const body = options.body ? JSON.stringify(options.body) : undefined;
@@ -136,7 +131,7 @@ export async function apiClient<T>(
       signal: controller.signal,
       danger: { acceptInvalidCerts: true, acceptInvalidHostnames: true },
     });
-    telemetry.captureResponseContext(response.headers);
+    requestTrace.captureResponseContext(response.headers);
 
     clearTimeout(timeoutId);
 
@@ -156,12 +151,12 @@ export async function apiClient<T>(
         activeUser?.uuid !== ANONYMOUS_USER_UUID &&
         isRefreshableAuthError(response, errorBody)
       ) {
-        log.info("检测到鉴权错误，尝试刷新令牌...");
+        log.debug("[auth] Refreshing session");
         try {
           await refreshActiveSession(activeUser.uuid);
           return await apiClient(endpoint, options, true);
-        } catch (refreshError) {
-          log.error(`令牌刷新失败: ${toErrorMessage(refreshError)}`);
+        } catch {
+          log.warn("[auth] Session refresh failed");
         }
       }
 
@@ -206,7 +201,7 @@ export async function apiClient<T>(
         cause: error,
       });
     }
-    log.error(`请求 '${endpoint}' 发生错误: ${toErrorMessage(error)}`);
+
     // 匹配括号及其中内容，并删除首尾空格
     const result = toErrorMessage(error)
       .replace(/\([^)]*\)/g, "")

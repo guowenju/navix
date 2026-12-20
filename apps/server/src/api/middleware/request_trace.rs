@@ -1,4 +1,4 @@
-use crate::observability::{build_server_record_raw, emit_json_log};
+//! 透传请求追踪标识，仅在服务故障时记录路由模板和安全原因。
 use axum::{
     body::{Body, to_bytes},
     extract::Request,
@@ -7,27 +7,28 @@ use axum::{
     response::Response,
 };
 use serde_json::Value;
-use shared_rs::dto::telemetry::{LogLevel, TelemetryResultStatus};
-use std::collections::BTreeMap;
 use std::time::Instant;
 use uuid::Uuid;
 
 pub const TRACE_ID_HEADER: &str = "x-trace-id";
 pub const REQUEST_ID_HEADER: &str = "x-request-id";
 
+/// 每次请求独立持有追踪和请求标识。
 #[derive(Clone, Debug)]
-pub struct RequestTelemetryContext {
+pub struct RequestTraceContext {
     pub trace_id: String,
     pub request_id: String,
 }
 
+/// 从请求扩展中读取追踪标识。
 pub fn get_trace_id(request: &Request) -> Option<&str> {
     request
         .extensions()
-        .get::<RequestTelemetryContext>()
+        .get::<RequestTraceContext>()
         .map(|ctx| ctx.trace_id.as_str())
 }
 
+/// 只接受非空且可以转换为文本的请求头。
 fn parse_header_value(request: &Request, key: &str) -> Option<String> {
     request
         .headers()
@@ -38,19 +39,23 @@ fn parse_header_value(request: &Request, key: &str) -> Option<String> {
         .map(ToOwned::to_owned)
 }
 
+/// 与客户端保持一致的紧凑 UUID 格式。
 fn new_id() -> String {
     Uuid::new_v4().as_simple().to_string()
 }
 
-pub async fn request_telemetry_layer(mut request: Request, next: Next) -> Response {
+/// 只使用路由模板，避免记录 URL 中的用户标识、签名和查询参数。
+pub async fn request_trace_layer(mut request: Request, next: Next) -> Response {
     let started_at = Instant::now();
-    let method = request.method().to_string();
-    let path = request.uri().path().to_string();
+    let route = request
+        .extensions()
+        .get::<axum::extract::MatchedPath>()
+        .cloned();
 
     let trace_id = parse_header_value(&request, TRACE_ID_HEADER).unwrap_or_else(new_id);
     let request_id = parse_header_value(&request, REQUEST_ID_HEADER).unwrap_or_else(new_id);
 
-    request.extensions_mut().insert(RequestTelemetryContext {
+    request.extensions_mut().insert(RequestTraceContext {
         trace_id: trace_id.clone(),
         request_id: request_id.clone(),
     });
@@ -58,7 +63,6 @@ pub async fn request_telemetry_layer(mut request: Request, next: Next) -> Respon
     let mut response = next.run(request).await;
     inject_trace_id_into_api_json(&mut response, &trace_id).await;
     let status = response.status();
-    let latency_ms = started_at.elapsed().as_millis() as u64;
 
     if let Ok(value) = HeaderValue::from_str(&trace_id) {
         response.headers_mut().insert(TRACE_ID_HEADER, value);
@@ -67,42 +71,21 @@ pub async fn request_telemetry_layer(mut request: Request, next: Next) -> Respon
         response.headers_mut().insert(REQUEST_ID_HEADER, value);
     }
 
-    let level = match status.as_u16() {
-        500..=599 => LogLevel::Error,
-        400..=499 => LogLevel::Warn,
-        _ => LogLevel::Info,
-    };
-    let mut record =
-        build_server_record_raw("api.request.completed", level, env!("CARGO_PKG_VERSION"));
-    record.context.trace_id = trace_id;
-    record.context.session_id = request_id.clone();
-    record.context.request_id = Some(request_id.clone());
-    record.context.route = Some(format!("{method} {path}"));
-    record.metrics.latency_ms = Some(latency_ms);
-    record.result.status = match status.as_u16() {
-        500..=599 => TelemetryResultStatus::Fail.as_str().to_string(),
-        400..=499 => TelemetryResultStatus::Fail.as_str().to_string(),
-        _ => TelemetryResultStatus::Success.as_str().to_string(),
-    };
-    record.result.error_code =
-        (status.as_u16() >= 400).then(|| format!("HTTP.{}", status.as_u16()));
-    record.result.error_message = (status.as_u16() >= 400)
-        .then(|| format!("request finished with status {}", status.as_u16()));
-    record.payload = Some(crate::observability::string_payload(BTreeMap::from([
-        ("method".to_string(), method),
-        ("path".to_string(), path),
-        ("request_id".to_string(), request_id),
-        (
-            "operation".to_string(),
-            "request_telemetry_layer".to_string(),
-        ),
-        ("module".to_string(), "http.middleware".to_string()),
-    ])));
-    emit_json_log(record);
+    let failure = response.extensions().get::<crate::error::FailureReason>();
+    if status.is_server_error() || failure.is_some() {
+        let path = route.as_ref().map_or("unknown", |p| p.as_str());
+        let reason = failure.map_or("Internal server error", |r| r.0);
+        tracing::warn!(
+            "[http] Request failed: {reason} (route={path}, status={}, duration={})",
+            status.as_u16(),
+            shared_rs::logging::duration(started_at.elapsed())
+        );
+    }
 
     response
 }
 
+/// 对已有追踪字段补值，保留业务显式设置的标识。
 async fn inject_trace_id_into_api_json(response: &mut Response, trace_id: &str) {
     let is_json = response
         .headers()

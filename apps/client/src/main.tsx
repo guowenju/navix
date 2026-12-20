@@ -28,7 +28,7 @@ void (async () => {
     renderApp();
   } catch (error) {
     // 如果任何一步失败，则捕获错误并渲染专用的错误页
-    log.error(`应用初始化失败: ${String(error)}`);
+    log.error("[app] Application initialization failed");
     if (error instanceof Error) {
       renderError(error);
     } else {

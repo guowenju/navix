@@ -272,8 +272,8 @@ export const useMacAppMenu = () => {
         if (previousMenu) {
           await previousMenu.close();
         }
-      } catch (error) {
-        log.error(`Failed to apply macOS app menu: ${String(error)}`);
+      } catch {
+        log.warn("[menu] Failed to apply macOS menu");
       }
     };
 

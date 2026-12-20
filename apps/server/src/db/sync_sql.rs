@@ -1,7 +1,6 @@
 use super::TableName;
 use anyhow::Result;
 use sqlx::{Sqlite, Transaction};
-use tracing::{debug, error, info};
 
 #[derive(sqlx::FromRow, Debug)]
 pub struct RecordStatus {
@@ -25,10 +24,7 @@ pub async fn record_exists_by_uuid(
         .await?;
 
     let exists = count > 0;
-    debug!(
-        "使用 {} 在 {} 表中 查询的结果是: {}",
-        uuid, table_name, exists
-    );
+
     Ok(exists)
 }
 
@@ -67,10 +63,7 @@ pub async fn website_group_name_exists_for_user(
         .await?;
 
     let exists = count > 0;
-    info!(
-        "{} 用户的 {} 网站分组是否已存在，查询的结果是: {}",
-        user_uuid, name, exists
-    );
+
     Ok(exists)
 }
 
@@ -100,16 +93,10 @@ pub async fn get_group_uuid_by_name(
 
     match group_uuid {
         Some(uuid) => Ok(uuid),
-        None => {
-            error!(
-                "没有找到名称为 '{}' 的网站分组！这是不符合预期的！",
-                group_name
-            );
-            Err(anyhow::anyhow!(
-                "没有找到名称为 '{}' 的网站分组",
-                group_name
-            ))
-        }
+        None => Err(anyhow::anyhow!(
+            "没有找到名称为 '{}' 的网站分组",
+            group_name
+        )),
     }
 }
 
@@ -129,10 +116,7 @@ pub async fn search_engine_name_exists_for_user(
         .await?;
 
     let exists = count > 0;
-    info!(
-        "{} 用户的 {} 搜索引擎是否已存在，查询结果是: {}",
-        user_uuid, name, exists
-    );
+
     Ok(exists)
 }
 

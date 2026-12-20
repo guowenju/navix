@@ -1,90 +1,51 @@
-//! 服务端结构化日志 adapter。
-//!
-//! 业务侧只通过本模块输出 telemetry；底层构造、事件名归一化与脱敏复用
-//! `shared-rs`，这里仅负责填充服务端默认来源并路由到 `tracing`。
+//! 仅输出业务消息，避免 tracing 自动附加源码路径、跨度和请求参数。
+#[cfg(debug_assertions)]
+mod file;
 
-use serde_json::Value;
-use shared_rs::dto::telemetry::{
-    LogLevel, ObservabilityEvent, TelemetryRecord, TelemetrySourceLayer,
+/// 开发环境在固定数据目录追加日志，互斥锁保证整条消息和轮转不会交错。
+#[cfg(debug_assertions)]
+pub fn development_file() -> impl for<'a> tracing_subscriber::fmt::MakeWriter<'a> {
+    let dir = std::path::Path::new(crate::config::DEV_DATA_DIR).join("logs");
+    std::sync::Mutex::new(file::RollingFile::new(dir, 10 * 1024 * 1024))
+}
+
+use std::fmt;
+use tracing::{
+    Event, Subscriber,
+    field::{Field, Visit},
 };
-use shared_rs::telemetry::{
-    TelemetryContextConfig, TelemetryResultConfig, TelemetrySourceConfig, build_telemetry_record,
-    current_env, json_payload as shared_json_payload, new_telemetry_id, serialize_telemetry_record,
-    string_payload as shared_string_payload,
+use tracing_subscriber::{
+    fmt::{FmtContext, FormatEvent, FormatFields, format::Writer},
+    registry::LookupSpan,
 };
-use std::collections::BTreeMap;
 
-pub fn new_event_id() -> String {
-    new_telemetry_id()
+/// 忽略未明确选入正文的上下文字段。
+#[derive(Default)]
+pub struct TextLog(String);
+impl Visit for TextLog {
+    fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
+        if field.name() == "message" {
+            self.0 = format!("{value:?}");
+        }
+    }
 }
-
-pub fn json_payload(entries: impl IntoIterator<Item = (String, Value)>) -> BTreeMap<String, Value> {
-    shared_json_payload(entries)
-}
-
-pub fn string_payload(
-    entries: impl IntoIterator<Item = (String, String)>,
-) -> BTreeMap<String, Value> {
-    shared_string_payload(entries)
-}
-
-pub fn build_server_record(
-    event: ObservabilityEvent,
-    level: LogLevel,
-    app_version: &str,
-) -> TelemetryRecord {
-    build_server_record_raw(event.as_str(), level, app_version)
-}
-
-pub fn build_server_record_raw(
-    event_name: &str,
-    level: LogLevel,
-    app_version: &str,
-) -> TelemetryRecord {
-    build_server_record_with_context(
-        event_name,
-        level,
-        app_version,
-        TelemetryContextConfig {
-            platform: Some("server".to_string()),
-            ..Default::default()
-        },
-        TelemetryResultConfig::default(),
-        None,
-    )
-}
-
-pub fn build_server_record_with_context(
-    event_name: &str,
-    level: LogLevel,
-    app_version: &str,
-    context: TelemetryContextConfig,
-    result: TelemetryResultConfig,
-    payload: Option<BTreeMap<String, Value>>,
-) -> TelemetryRecord {
-    build_telemetry_record(
-        event_name,
-        level,
-        TelemetrySourceConfig {
-            layer: TelemetrySourceLayer::Server,
-            app: "navix-server".to_string(),
-            app_version: app_version.to_string(),
-            env: current_env(),
-        },
-        context,
-        result,
-        payload,
-    )
-}
-
-pub fn emit_json_log(record: TelemetryRecord) {
-    match serialize_telemetry_record(record.clone()) {
-        Ok(line) => match record.level.as_str() {
-            "DEBUG" => tracing::debug!("{line}"),
-            "WARN" => tracing::warn!("{line}"),
-            "ERROR" | "FATAL" => tracing::error!("{line}"),
-            _ => tracing::info!("{line}"),
-        },
-        Err(err) => tracing::error!("failed to serialize telemetry record: {err}"),
+impl<S, N> FormatEvent<S, N> for TextLog
+where
+    S: Subscriber + for<'a> LookupSpan<'a>,
+    N: for<'a> FormatFields<'a> + 'static,
+{
+    fn format_event(
+        &self,
+        _: &FmtContext<'_, S, N>,
+        mut w: Writer<'_>,
+        event: &Event<'_>,
+    ) -> fmt::Result {
+        let mut message = Self::default();
+        event.record(&mut message);
+        writeln!(
+            w,
+            "{}",
+            shared_rs::logging::line(event.metadata().level().as_str(), &message.0)
+        )
     }
 }

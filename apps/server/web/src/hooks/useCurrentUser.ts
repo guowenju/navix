@@ -42,7 +42,7 @@ export const useCurrentUser = ({ redirectTo }: UseCurrentUserOptions = {}) => {
           }
           return;
         }
-        log.error("运行期错误", err);
+        log.warn("[account] Failed to load current account");
         setError("无法获取用户信息");
       } finally {
         setLoading(false);

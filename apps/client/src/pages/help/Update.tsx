@@ -104,11 +104,11 @@ export default function CheckUpdatePage() {
     async (updateToInstall: Update) => {
       closeModal();
       try {
-        log.info(t("help.checkUpdatePage.installingLog"));
+        log.info("[update] Installing update");
         await updateToInstall.install();
         await relaunch();
       } catch (error) {
-        log.error(`Installation failed: ${String(error)}`);
+        log.warn("[update] Update installation failed");
         openAlert({
           title: t("help.checkUpdatePage.installFailed"),
           message: `${String(error)}`,
@@ -148,11 +148,7 @@ export default function CheckUpdatePage() {
             switch (event.event) {
               case "Started":
                 totalLength = event.data.contentLength ?? 0;
-                log.info(
-                  t("help.checkUpdatePage.downloadStartLog", {
-                    size: (totalLength / 1024 / 1024).toFixed(2),
-                  }),
-                );
+                log.debug("[update] Downloading update");
                 onProgress(
                   t("help.checkUpdatePage.downloadingProgress", {
                     progress: 0,
@@ -171,7 +167,7 @@ export default function CheckUpdatePage() {
                 }
                 break;
               case "Finished":
-                log.info("Download finished");
+                log.info("[update] Update downloaded");
                 cleanupDownload();
                 openConfirm({
                   title: t("help.checkUpdatePage.downloadFinishedTitle"),
@@ -187,8 +183,8 @@ export default function CheckUpdatePage() {
           options,
         );
         setUnlisten(() => unlistenFn);
-      } catch (error) {
-        log.error(`Download failed: ${String(error)}`);
+      } catch {
+        log.warn("[update] Update download failed");
         cleanupDownload();
         openAlert({
           title: t("help.checkUpdatePage.downloadFailed"),
@@ -253,10 +249,10 @@ export default function CheckUpdatePage() {
           message: t("help.checkUpdatePage.latestVersion"),
           confirmText: t("button.confirm"),
         });
-        log.info("no update found");
+        log.info("[update] No update available");
       }
-    } catch (error) {
-      log.error(`Update check failed: ${String(error)}`);
+    } catch {
+      log.warn("[update] Update check failed");
       closeModal();
       openAlert({
         title: t("help.checkUpdatePage.checkFailed"),

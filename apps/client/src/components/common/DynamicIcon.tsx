@@ -33,11 +33,9 @@ const IconifyWrapper: React.FC<{ icon: string; fallback: React.ReactNode }> = ({
           setFailedIcon(null);
         }
       })
-      .catch((err) => {
+      .catch(() => {
         if (!ignore) {
-          log.warn(
-            `无法加载Iconify图标 "${icon}": ${String(err)}。将使用备用图标。`,
-          );
+          log.debug("[icons] Remote icon unavailable, using fallback");
           setFailedIcon(icon);
           setLoadedIcon(null);
         }
@@ -86,8 +84,8 @@ const DynamicIcon: React.FC<DynamicIconProps> = ({
           if (!ignore) {
             setFullIconSrc(convertFileSrc(fullPath));
           }
-        } catch (e) {
-          log.error(`拼接或转换图标路径时出错: ${String(e)}`);
+        } catch {
+          log.debug("[icons] Cannot resolve local icon");
           if (!ignore) setLocalIconFailed(true);
         }
       } else {
@@ -118,7 +116,7 @@ const DynamicIcon: React.FC<DynamicIconProps> = ({
           ...imgStyle,
         }}
         onError={() => {
-          log.error(`本地图标加载失败: ${fullIconSrc}`);
+          log.debug("[icons] Local icon unavailable, using fallback");
           setLocalIconFailed(true);
           onLoadError?.();
         }}

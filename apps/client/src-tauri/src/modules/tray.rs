@@ -6,10 +6,8 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
 };
 
-use crate::modules::telemetry;
 use crate::utils::storage;
 use serde::Deserialize;
-use shared_rs::dto::telemetry::LogLevel;
 use std::fs;
 
 // 定义需要的配置项
@@ -43,17 +41,8 @@ fn prepare_window_state_for_exit(app_handle: &AppHandle) {
     if config.start_minimized {
         // 如果用户希望下次启动时最小化，则先隐藏所有窗口再退出
         let window = app_handle.get_webview_window("main").unwrap();
-        if let Err(error) = window.hide() {
-            telemetry::emit_event(
-                "client.tray.exit_failed",
-                LogLevel::Error,
-                &telemetry::ensure_trace_id(),
-                std::collections::BTreeMap::from([(
-                    "message".to_string(),
-                    format!("failed to hide window before exit: {error}"),
-                )]),
-                "prepare_window_state_for_exit",
-            );
+        if window.hide().is_err() {
+            log::warn!("[tray] Failed to hide window");
         }
     }
 }
@@ -95,13 +84,6 @@ pub fn update_tray_menu_items<R: Runtime>(
     #[cfg(target_os = "linux")]
     tray.set_title(Some(title))?;
 
-    telemetry::emit_event(
-        "client.tray.updated",
-        LogLevel::Info,
-        &telemetry::ensure_trace_id(),
-        std::collections::BTreeMap::from([("item_count".to_string(), item_refs.len().to_string())]),
-        "update_tray_menu_items",
-    );
     Ok(())
 }
 
@@ -115,70 +97,37 @@ pub fn create(app: &mut tauri::App) -> tauri::Result<()> {
         .menu(&Menu::with_items(app, &[&menu])?)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray: &TrayIcon, event: TrayIconEvent| {
-            match event {
-                TrayIconEvent::Click {
-                    button: MouseButton::Left,
-                    button_state: MouseButtonState::Up,
-                    ..
-                } => {
-                    let app = tray.app_handle();
-                    if let Some(window) = app.get_webview_window("main") {
-                        if window
-                            .is_minimized()
-                            .expect("Failed to get window minimized state")
-                        {
-                            window.unminimize().expect("Failed to unminimize window");
-                        }
-                        window.show().expect("Failed to show window");
-                        window.set_focus().expect("Failed to focus window");
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                let app = tray.app_handle();
+                if let Some(window) = app.get_webview_window("main") {
+                    if window
+                        .is_minimized()
+                        .expect("Failed to get window minimized state")
+                    {
+                        window.unminimize().expect("Failed to unminimize window");
                     }
-                }
-                _ => {
-                    // debug!("未处理的事件 {event:?}");
+                    window.show().expect("Failed to show window");
+                    window.set_focus().expect("Failed to focus window");
                 }
             }
         })
-        .on_menu_event(
-            |app: &tauri::AppHandle, event: MenuEvent| match event.id.as_ref() {
-                "quit" => {
-                    telemetry::emit_event(
-                        "client.tray.quit_requested",
-                        LogLevel::Info,
-                        &telemetry::ensure_trace_id(),
-                        std::collections::BTreeMap::new(),
-                        "create",
-                    );
-                    prepare_window_state_for_exit(app);
-                    if let Some(window) = app.get_webview_window("main")
-                        && let Err(err) = window.close()
-                    {
-                        telemetry::emit_event(
-                            "client.tray.exit_failed",
-                            LogLevel::Warn,
-                            &telemetry::ensure_trace_id(),
-                            std::collections::BTreeMap::from([(
-                                "message".to_string(),
-                                format!("failed to close window before exit: {err}"),
-                            )]),
-                            "create",
-                        );
-                    }
-                    app.exit(0);
+        .on_menu_event(|app: &tauri::AppHandle, event: MenuEvent| {
+            if event.id.as_ref() == "quit" {
+                log::info!("[app] Quit requested");
+                prepare_window_state_for_exit(app);
+                if let Some(window) = app.get_webview_window("main")
+                    && window.close().is_err()
+                {
+                    log::warn!("[tray] Failed to exit application");
                 }
-                _ => {
-                    telemetry::emit_event(
-                        "client.tray.menu_ignored",
-                        LogLevel::Debug,
-                        &telemetry::ensure_trace_id(),
-                        std::collections::BTreeMap::from([(
-                            "menu_id".to_string(),
-                            event.id.as_ref().to_string(),
-                        )]),
-                        "create",
-                    );
-                }
-            },
-        )
+                app.exit(0);
+            }
+        })
         .build(app)?;
 
     Ok(())
@@ -191,24 +140,12 @@ pub fn listener(app: &mut tauri::App) {
         "update-tray-menu",
         move |event| match serde_json::from_str::<TrayMenuItemsPayload>(event.payload()) {
             Ok(payload) => {
-                if let Err(e) = update_tray_menu_items(&app_handle, payload) {
-                    telemetry::emit_event(
-                        "client.tray.update_failed",
-                        LogLevel::Error,
-                        &telemetry::ensure_trace_id(),
-                        std::collections::BTreeMap::from([("message".to_string(), e.to_string())]),
-                        "listener",
-                    );
+                if update_tray_menu_items(&app_handle, payload).is_err() {
+                    log::warn!("[tray] Failed to update tray menu");
                 }
             }
-            Err(e) => {
-                telemetry::emit_event(
-                    "client.tray.payload_invalid",
-                    LogLevel::Warn,
-                    &telemetry::ensure_trace_id(),
-                    std::collections::BTreeMap::from([("message".to_string(), e.to_string())]),
-                    "listener",
-                );
+            Err(_) => {
+                log::warn!("[tray] Ignored invalid menu data");
             }
         },
     );

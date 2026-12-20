@@ -74,7 +74,7 @@ pub async fn get_or_create_server_uuid() -> Uuid {
             .await
             .expect("Failed to write server UUID to file");
 
-        tracing::info!("New server instance UUID generated: {new_uuid}");
+        tracing::info!("[server] Generated new server instance UUID");
         new_uuid
     }
 }

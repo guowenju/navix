@@ -334,7 +334,7 @@ const LaunchpadPageContent: React.FC = () => {
       } catch (error: unknown) {
         const errorMessage =
           error instanceof Error ? error.message : String(error);
-        log.error(`Failed to open URL: ${String(error)}`);
+        log.warn("[sites] Failed to open site");
         showAlert(
           t("launchpad.openLinkFailedTitle"),
           t("launchpad.openLinkFailedMessage", {

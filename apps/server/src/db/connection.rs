@@ -5,7 +5,7 @@ use std::str::FromStr;
 /// 从环境变量 `DATABASE_URL` 获取连接字符串。
 /// 如果环境变量未设置，则使用提供的默认值。
 pub async fn establish_connection(db_url: &str) -> Result<DbPool, sqlx::Error> {
-    tracing::info!("Connecting to the user-specified database: {}", db_url);
+    tracing::info!("[database] Connecting to SQLite");
 
     let opts = SqliteConnectOptions::from_str(db_url)?
         .create_if_missing(true)
@@ -17,9 +17,9 @@ pub async fn establish_connection(db_url: &str) -> Result<DbPool, sqlx::Error> {
         .connect_with(opts)
         .await?;
 
-    tracing::info!("Running database migrations...");
+    tracing::info!("[database] Running database migrations");
     sqlx::migrate!().run(&pool).await?;
-    tracing::info!("Database migrations completed...");
+    tracing::info!("[database] Database migrations completed");
 
     Ok(pool)
 }

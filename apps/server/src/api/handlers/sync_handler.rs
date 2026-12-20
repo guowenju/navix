@@ -1,7 +1,4 @@
-use crate::api::middleware::telemetry::REQUEST_ID_HEADER;
-use crate::observability::{build_server_record_raw, emit_json_log, string_payload};
 use crate::{
-    api::middleware::telemetry::TRACE_ID_HEADER,
     api::response::ApiResponse,
     api::routes::{AppState, jwt::Claims},
     config::STORAGE_BASE_DIR,
@@ -20,9 +17,8 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use shared_rs::dto::telemetry::{LogLevel, TelemetryResultStatus};
 use sqlx::Error as SqlxError;
-use std::{collections::BTreeMap, path::PathBuf as StdPathBuf, sync::Arc, time::UNIX_EPOCH};
+use std::{path::PathBuf as StdPathBuf, sync::Arc, time::UNIX_EPOCH};
 use tokio::fs;
 use tokio_util::io::ReaderStream;
 
@@ -33,50 +29,6 @@ fn ensure_session_owner(claims: &Claims, session_user_uuid: &str) -> ApiResult<(
         ));
     }
     Ok(())
-}
-
-fn trace_id_from_headers(headers: &HeaderMap) -> String {
-    headers
-        .get(TRACE_ID_HEADER)
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-        .map(ToOwned::to_owned)
-        .unwrap_or_default()
-}
-
-fn request_id_from_headers(headers: &HeaderMap) -> Option<String> {
-    headers
-        .get(REQUEST_ID_HEADER)
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-        .map(ToOwned::to_owned)
-}
-
-fn emit_sync_event(
-    event: &str,
-    level: LogLevel,
-    trace_id: &str,
-    request_id: Option<String>,
-    attrs: BTreeMap<String, String>,
-) {
-    let mut record = build_server_record_raw(event, level, env!("CARGO_PKG_VERSION"));
-    record.context.trace_id = trace_id.to_string();
-    record.context.request_id = request_id;
-    record.context.route = Some(event.to_string());
-    record.result.status = if matches!(level, LogLevel::Error | LogLevel::Warn | LogLevel::Fatal) {
-        TelemetryResultStatus::Fail.as_str().to_string()
-    } else {
-        TelemetryResultStatus::Success.as_str().to_string()
-    };
-    record.result.error_code = attrs.get("code").cloned();
-    record.result.error_message = attrs.get("message").cloned();
-    let mut payload = attrs;
-    payload.insert("module".to_string(), "sync".to_string());
-    payload.insert("operation".to_string(), "handler".to_string());
-    record.payload = Some(string_payload(payload));
-    emit_json_log(record);
 }
 
 /// 处理图标上传
@@ -219,28 +171,12 @@ pub async fn serve_user_icon(
 
 /// 处理 /sync/start 请求
 pub async fn sync_start_handler(
-    headers: HeaderMap,
     claims: Claims,
     State(state): State<Arc<AppState>>,
     Json(payload): Json<ClientSyncPayload>,
 ) -> ApiResult<ApiResponse<StartSyncResponse>> {
-    let trace_id = trace_id_from_headers(&headers);
-    let request_id = request_id_from_headers(&headers);
-    emit_sync_event(
-        "sync.session.started",
-        LogLevel::Info,
-        &trace_id,
-        request_id.clone(),
-        BTreeMap::new(),
-    );
     if claims.sub != payload.user_uuid {
-        emit_sync_event(
-            "sync.session.failed",
-            LogLevel::Warn,
-            &trace_id,
-            request_id,
-            BTreeMap::from([("reason".to_string(), "forbidden_user_mismatch".to_string())]),
-        );
+        tracing::warn!("[sync] Session rejected: Account mismatch");
         return Err(ApiError::ForbiddenResource);
     }
 
@@ -274,29 +210,22 @@ pub async fn sync_start_handler(
 
 /// 处理 /sync/chunk 请求
 pub async fn sync_chunk_handler(
-    headers: HeaderMap,
     claims: Claims,
     State(state): State<Arc<AppState>>,
     Json(payload): Json<ClientSyncDataChunk>,
 ) -> ApiResult<ApiResponse<()>> {
-    let trace_id = trace_id_from_headers(&headers);
-    let request_id = request_id_from_headers(&headers);
     // ACK 之前先校验会话是否有效且未过期
     let session =
         match sync_session_persist::ensure_session_active(&state.pool, &payload.session_id).await {
             Ok(session) => session,
             Err(e) => {
-                emit_sync_event(
-                    "sync.session.failed",
-                    LogLevel::Warn,
-                    &trace_id,
-                    request_id.clone(),
-                    BTreeMap::from([("reason".to_string(), "session_not_active".to_string())]),
-                );
                 return match e.downcast_ref::<SqlxError>() {
-                    Some(SqlxError::RowNotFound) => Err(ApiError::SyncSessionInvalid(
-                        "会话不存在、已过期或已完成".to_string(),
-                    )),
+                    Some(SqlxError::RowNotFound) => {
+                        tracing::debug!("[sync] Chunk rejected: Inactive session");
+                        Err(ApiError::SyncSessionInvalid(
+                            "会话不存在、已过期或已完成".to_string(),
+                        ))
+                    }
                     _ => Err(ApiError::Internal(format!("查询会话失败: {}", e))),
                 };
             }
@@ -308,25 +237,13 @@ pub async fn sync_chunk_handler(
         || serde_json::from_str::<serde_json::Value>(&payload.chunk_checksum)
             .is_ok_and(|client_checksum_value| client_checksum_value == payload.chunk_data);
     if !checksum_matches {
-        emit_sync_event(
-            "sync.session.failed",
-            LogLevel::Warn,
-            &trace_id,
-            request_id.clone(),
-            BTreeMap::from([("reason".to_string(), "chunk_checksum_mismatch".to_string())]),
-        );
+        tracing::warn!("[sync] Chunk rejected: Checksum mismatch");
         return Err(ApiError::SyncSessionInvalid(
             "chunk_checksum 与 chunk_data 不一致".to_string(),
         ));
     }
     if payload.chunk_index < 0 || payload.total_chunks <= 0 {
-        emit_sync_event(
-            "sync.session.failed",
-            LogLevel::Warn,
-            &trace_id,
-            request_id.clone(),
-            BTreeMap::from([("reason".to_string(), "invalid_chunk_index".to_string())]),
-        );
+        tracing::warn!("[sync] Chunk rejected: Invalid index");
         return Err(ApiError::SyncSessionInvalid(
             "chunk_index 或 total_chunks 非法".to_string(),
         ));
@@ -355,42 +272,27 @@ pub async fn sync_chunk_handler(
     .await
     .map_err(|e| ApiError::SyncSessionInvalid(format!("记录分块失败: {}", e)))?;
 
-    emit_sync_event(
-        "sync.chunk.received",
-        LogLevel::Info,
-        &trace_id,
-        request_id,
-        BTreeMap::new(),
-    );
-
     Ok(ApiResponse::ok("数据块已接收"))
 }
 
 /// 处理 /sync/complete 请求
 pub async fn sync_complete_handler(
-    headers: HeaderMap,
     claims: Claims,
     State(state): State<Arc<AppState>>,
     Json(payload): Json<CompleteSyncPayload>,
 ) -> ApiResult<ApiResponse<ServerSyncData>> {
-    let trace_id = trace_id_from_headers(&headers);
-    let request_id = request_id_from_headers(&headers);
     // 先校验会话活跃态与归属，不消费会话，失败可重试。
     let persisted_session =
         match sync_session_persist::ensure_session_active(&state.pool, &payload.session_id).await {
             Ok(session) => session,
             Err(e) => {
-                emit_sync_event(
-                    "sync.session.failed",
-                    LogLevel::Warn,
-                    &trace_id,
-                    request_id.clone(),
-                    BTreeMap::from([("reason".to_string(), "session_not_active".to_string())]),
-                );
                 return match e.downcast_ref::<SqlxError>() {
-                    Some(SqlxError::RowNotFound) => Err(ApiError::SyncSessionInvalid(
-                        "会话不存在、已过期或已完成".to_string(),
-                    )),
+                    Some(SqlxError::RowNotFound) => {
+                        tracing::warn!("[sync] Cannot complete inactive session");
+                        Err(ApiError::SyncSessionInvalid(
+                            "会话不存在、已过期或已完成".to_string(),
+                        ))
+                    }
                     _ => Err(ApiError::Internal(format!("查询会话失败: {}", e))),
                 };
             }
@@ -406,12 +308,6 @@ pub async fn sync_complete_handler(
     // 权限验证
     ensure_session_owner(&claims, &session.user_uuid)?;
 
-    tracing::info!(
-        "用户 '{}' (UUID: {}) 正在完成同步...",
-        claims.username,
-        claims.sub,
-    );
-
     let client_sync_data = ClientSyncData {
         user_uuid: session.user_uuid,
         last_synced_rev: session.last_synced_rev,
@@ -419,6 +315,7 @@ pub async fn sync_complete_handler(
         local_icons,
     };
 
+    let started = std::time::Instant::now();
     match sync_service::process_data_sync(&state.pool, claims, client_sync_data).await {
         Ok(data) => {
             // 标记会话完成
@@ -426,25 +323,16 @@ pub async fn sync_complete_handler(
                 .sync_session_manager
                 .finish_session(&payload.session_id);
             let _ = sync_session_persist::complete_session(&state.pool, &payload.session_id).await;
-            emit_sync_event(
-                "sync.session.completed",
-                LogLevel::Info,
-                &trace_id,
-                request_id.clone(),
-                BTreeMap::new(),
+            tracing::info!(
+                "[sync] Data merge completed (groups={}, sites={}, engines={}, duration={})",
+                data.website_groups_count,
+                data.websites_count,
+                data.search_engines_count,
+                shared_rs::logging::duration(started.elapsed())
             );
             Ok(ApiResponse::success_with_raw("数据合并与写入完成", data))
         }
-        Err(e) => {
-            emit_sync_event(
-                "sync.session.failed",
-                LogLevel::Error,
-                &trace_id,
-                request_id,
-                BTreeMap::from([("reason".to_string(), "process_data_sync_failed".to_string())]),
-            );
-            Err(ApiError::Internal(e.to_string()))
-        }
+        Err(e) => Err(ApiError::Internal(e.to_string())),
     }
 }
 

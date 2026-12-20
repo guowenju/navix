@@ -16,7 +16,7 @@ import {
   AppException,
   appExceptionFromResponse,
   createAppException,
-  createFrontendTelemetryLogger,
+  createRequestTrace,
   isAuthAppError,
 } from "@navix/shared-ts";
 import {
@@ -25,12 +25,7 @@ import {
   setCurrentUserSession,
 } from "../auth/tokenStore";
 
-const telemetry = createFrontendTelemetryLogger({
-  app: "web",
-  appVersion:
-    (import.meta as { env?: { VITE_APP_VERSION?: string } }).env
-      ?.VITE_APP_VERSION ?? "unknown",
-});
+const requestTrace = createRequestTrace();
 
 export { AppException as ApiRequestError };
 
@@ -138,7 +133,7 @@ async function executeResponse(
   options?: RequestInit,
   execution: RequestExecutionOptions = {},
 ): Promise<Response> {
-  const headers = buildHeaders(telemetry.withTraceHeaders(options?.headers));
+  const headers = buildHeaders(requestTrace.withTraceHeaders(options?.headers));
   const response = await fetch(url, { ...options, headers });
 
   if (
@@ -161,7 +156,7 @@ async function executeResponse(
     }
   }
 
-  telemetry.captureResponseContext(response.headers);
+  requestTrace.captureResponseContext(response.headers);
   return response;
 }
 
@@ -195,14 +190,14 @@ async function refreshAccessToken(): Promise<string | null> {
     }
 
     const headers = buildHeaders(
-      telemetry.withTraceHeaders({ "Content-Type": "application/json" }),
+      requestTrace.withTraceHeaders({ "Content-Type": "application/json" }),
     );
     const response = await fetch("/api/refresh", {
       method: "POST",
       headers,
       body: JSON.stringify({ refresh_token: refreshToken }),
     });
-    telemetry.captureResponseContext(response.headers);
+    requestTrace.captureResponseContext(response.headers);
     const decoded = await decodeResponse(response);
 
     if (!decoded.response.ok) {

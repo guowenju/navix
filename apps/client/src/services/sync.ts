@@ -1,12 +1,9 @@
+import { formatLogDuration } from "@navix/shared-ts";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { readDir } from "@tauri-apps/plugin-fs";
 import { log } from "@/utils/logger";
-import {
-  createFrontendTelemetryLogger,
-  LogLevel,
-  ObservabilityEvent,
-} from "@navix/shared-ts";
+
 import {
   isPermissionGranted,
   sendNotification,
@@ -138,46 +135,6 @@ const isTokenExpiredResponse = (resp?: ApiResponse<unknown>) =>
   // 令牌状态统一由后端 code 表达，客户端保持无语言耦合。
   !!resp && !resp.success && resp.code === TOKEN_EXPIRED_CODE;
 
-const telemetry = createFrontendTelemetryLogger({
-  app: "client",
-  // app 启动时可再接入真实版本注入；当前保底保证日志结构稳定。
-  appVersion: "unknown",
-  sink: (record) => {
-    const line = JSON.stringify(record);
-    if (record.level === LogLevel.Error) {
-      log.error(line);
-      return;
-    }
-    if (record.level === LogLevel.Warn) {
-      log.warn(line);
-      return;
-    }
-    log.info(line);
-  },
-});
-
-const emitSyncEvent = (
-  event: ObservabilityEvent,
-  payload: Record<string, unknown> = {},
-  level: LogLevel = LogLevel.Info,
-) => {
-  // 埋点不阻塞主流程，统一异步发送。
-  void telemetry.logEvent(event, level, payload);
-};
-
-/**
- * 统一格式化未知错误，便于在日志里保留原始调用信息。
- */
-// 统一格式化错误日志，便于排查 invoke/网络层返回的原始信息
-function formatError(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  try {
-    return JSON.stringify(err);
-  } catch {
-    return String(err);
-  }
-}
-
 /**
  * 生成一个分块校验串。
  * 客户端与服务端都基于 JSON 字符串做比较，确保校验规则一致。
@@ -228,8 +185,8 @@ function parseJwtIssuer(token: string | undefined): string | null {
     ) {
       return parsed.iss;
     }
-  } catch (error) {
-    log.warn(`Failed to parse token issuer: ${String(error)}`);
+  } catch {
+    log.debug("[sync] Cannot read token issuer");
   }
   return null;
 }
@@ -310,8 +267,8 @@ async function createSyncLog(
 ): Promise<void> {
   try {
     await createSyncLogRecord(sessionId, userUuid);
-  } catch (error) {
-    log.warn(`Failed to create sync log: ${formatError(error)}`);
+  } catch {
+    log.warn("[sync] Failed to create sync history entry");
   }
 }
 
@@ -326,8 +283,8 @@ async function finalizeSyncLog(
 ): Promise<void> {
   try {
     await finalizeSyncLogRecord(sessionId, status, summary, errorText);
-  } catch (error) {
-    log.warn(`Failed to finalize sync log: ${formatError(error)}`);
+  } catch {
+    log.warn("[sync] Failed to save sync history");
   }
 }
 
@@ -376,7 +333,7 @@ const runSyncPrerequisites = async (
               autoCancel: true,
             });
           }
-          log.info("Local username and status have been updated.");
+          log.debug("[sync] Local account updated");
         })();
       },
     );
@@ -406,24 +363,10 @@ const runSyncPrerequisites = async (
       app_version: clientInfoDto.app_version,
       sync_protocol: CLIENT_SYNC_PROTOCOL,
     };
-    emitSyncEvent(ObservabilityEvent.SyncCompatCheckStarted, {
-      serverAddress: user.serverAddress,
-      appVersion: compatPayload.app_version,
-      syncProtocol: compatPayload.sync_protocol,
-      userUuid: user.uuid,
-    });
+
     const compatResp: ApiResponse<CompatibilityInfo> =
       await checkServerCompatibilityRecord(user.serverAddress, compatPayload);
     if (!compatResp.success || !compatResp.data) {
-      emitSyncEvent(
-        ObservabilityEvent.SyncCompatCheckBlocked,
-        {
-          serverAddress: user.serverAddress,
-          code: compatResp.code,
-          message: compatResp.message,
-        },
-        LogLevel.Warn,
-      );
       if (
         compatResp.code === CLIENT_VERSION_MISMATCH_CODE ||
         compatResp.code === SYNC_PROTOCOL_MISMATCH_CODE
@@ -434,14 +377,6 @@ const runSyncPrerequisites = async (
       }
       throw new Error(`Compatibility check failed: ${compatResp.message}`);
     }
-
-    emitSyncEvent(ObservabilityEvent.SyncCompatCheckPassed, {
-      serverAddress: user.serverAddress,
-      serverVersion: compatResp.data.server_version,
-      minClientVersion: compatResp.data.min_client_version,
-      syncProtocolCurrent: compatResp.data.sync_protocol_current,
-      syncProtocolMinClient: compatResp.data.sync_protocol_min_client,
-    });
   } finally {
     // 清理监听器
     if (unlisten) {
@@ -481,12 +416,11 @@ const handleAccountDeletedOnServer = async (
 
     switchActiveUser(anonymous);
     incrementDataVersion();
+    log.warn("[sync] Sync stopped: Account deleted, local data cleared");
     setSyncMessage(t("sync.accountDeletedCleanupDone"));
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);
-    log.error(
-      `Account was deleted on the server, but local cleanup failed: ${errMsg}`,
-    );
+    log.warn("[sync] Local cleanup failed after account deletion");
     setSyncMessage(t("sync.accountDeletedCleanupFailed", { error: errMsg }));
   }
 };
@@ -515,12 +449,11 @@ const handleAccountDisabledOnServer = async (
       isLoggedIn: 1,
     };
     switchActiveUser(anonymous);
+    log.warn("[sync] Sync stopped: Account disabled, signed out");
     setSyncMessage(t("sync.accountDisabledSignedOut"));
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);
-    log.error(
-      `Account was disabled on the server, but local sign-out failed: ${errMsg}`,
-    );
+    log.warn("[sync] Local sign-out failed after account suspension");
     setSyncMessage(t("sync.accountDisabledSignoutFailed", { error: errMsg }));
   }
 };
@@ -549,10 +482,11 @@ const handleTokenExpiredOnServer = async (
       isLoggedIn: 1,
     };
     switchActiveUser(anonymous);
+    log.warn("[sync] Sync stopped: Session expired, signed out");
     setSyncMessage(t("sync.tokenExpiredSignedOut"));
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);
-    log.error(`Token expired, but local sign-out failed: ${errMsg}`);
+    log.warn("[sync] Local sign-out failed after session expiry");
     setSyncMessage(t("sync.tokenExpiredSignoutFailed", { error: errMsg }));
   }
 };
@@ -576,7 +510,6 @@ async function sendDataInChunks<T>(
   chunkSize: number,
 ) {
   if (data.length === 0) {
-    log.info(`[Sync] No data to sync: ${dataType}`);
     return;
   }
   const totalChunks = Math.ceil(data.length / chunkSize);
@@ -615,9 +548,7 @@ async function sendDataInChunks<T>(
       } catch (err) {
         attempt += 1;
         const backoff = 300 * attempt;
-        log.warn(
-          `Failed to send chunk, retrying (${attempt}/${maxRetries}) after ${backoff}ms: ${String(err)}`,
-        );
+        log.debug("[sync] Chunk submission failed");
         if (attempt >= maxRetries) {
           throw err;
         }
@@ -642,13 +573,11 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
     incrementDataVersion,
     t,
   } = updaters;
+  const started = performance.now();
   setIsSyncing(true);
   setSyncCompleted(false);
-  emitSyncEvent(ObservabilityEvent.SyncSessionStarted, {
-    userUuid: user.uuid,
-    serverAddress: user.serverAddress || "",
-  });
 
+  let stage = "checking account and compatibility";
   let currentSessionId: string | undefined;
   let syncUser = user;
 
@@ -666,10 +595,11 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
       const iconsDir = await getIconsDir();
       const entries = await readDir(iconsDir);
       localIcons = entries.map((entry) => entry.name).filter(Boolean);
-    } catch (e) {
-      log.warn(`Failed to scan local icons directory: ${String(e)}`);
+    } catch {
+      log.warn("[sync] Cannot scan local icons");
     }
 
+    stage = "starting session";
     // 3. 开始同步会话
     setSyncMessage(t("sync.startingSession"));
     const startPayload: ClientSyncPayload = {
@@ -716,9 +646,10 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
       startResponse.data.suggested_chunk_size > 0
     ) {
       chunkSize = startResponse.data.suggested_chunk_size;
-      log.info(`Using server-recommended chunk size: ${chunkSize}`);
+      log.debug("[sync] Using recommended chunk size");
     }
 
+    stage = "collecting changes";
     // 4. 分块发送各类数据
     const localSyncDataResponse = await collectLocalSyncDataRecord(user.uuid);
     const localSyncData = localSyncDataResponse.data;
@@ -733,6 +664,7 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
       { type: DataType.SearchEngines, data: localSyncData.searchEngines },
     ];
 
+    stage = "sending changes";
     for (const { type, data } of dataToSend) {
       await sendDataInChunks(
         syncUser,
@@ -756,17 +688,11 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
       chunkSize,
     );
 
+    stage = "merging server data";
     // 5. 完成同步会话并处理服务器返回的数据
     setSyncMessage(t("sync.completingSync"));
-    let completeResponse: ApiResponse<ServerSyncData>;
-    try {
-      completeResponse = await syncCompleteRecord(syncUser, sessionId);
-    } catch (err) {
-      // 记录原始错误，便于排查 server/解析问题
-      const errText = formatError(err);
-      log.error(`sync_complete call failed: ${errText}`);
-      throw err;
-    }
+    const completeResponse: ApiResponse<ServerSyncData> =
+      await syncCompleteRecord(syncUser, sessionId);
 
     if (!completeResponse.success || !completeResponse.data) {
       if (isTokenExpiredResponse(completeResponse)) {
@@ -801,13 +727,16 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
     if (serverData.sync_data) {
       setSyncMessage(t("sync.updatingLocalDb"));
     }
+    stage = "applying local changes";
     await applySyncResultRecord(user.uuid, serverData);
 
+    stage = "transferring icons";
+    let failedIcons = 0;
     if (serverData.icons_to_upload?.length > 0) {
       setSyncMessage(
         t("sync.uploadingIcons", { num: serverData.icons_to_upload.length }),
       );
-      await uploadIcons(serverData.icons_to_upload);
+      failedIcons += await uploadIcons(serverData.icons_to_upload);
     }
     if (serverData.icons_to_download?.length > 0) {
       setSyncMessage(
@@ -815,10 +744,20 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
           num: serverData.icons_to_download.length,
         }),
       );
-      await downloadIcons(serverData.icons_to_download);
+      failedIcons += await downloadIcons(serverData.icons_to_download);
     }
 
     incrementDataVersion();
+    const duration = formatLogDuration(performance.now() - started);
+    if (failedIcons) {
+      log.warn(
+        `[sync] Sync partially completed (failedIcons=${failedIcons}, duration=${duration})`,
+      );
+    } else {
+      log.info(
+        `[sync] Sync completed (groups=${serverData.website_groups_count}, sites=${serverData.websites_count}, engines=${serverData.search_engines_count}, duration=${duration})`,
+      );
+    }
     const summaryText = `Sync completed: groups ${serverData.website_groups_count}, websites ${serverData.websites_count}, search engines ${serverData.search_engines_count}, icons uploaded ${serverData.icons_to_upload.length}, icons downloaded ${serverData.icons_to_download.length}`;
     // UI 仅展示简洁提示，详细信息写入日志
     setSyncMessage(t("sync.syncSuccess"));
@@ -830,16 +769,7 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
     const errorMessage =
       apiResponse?.message ||
       (error instanceof Error ? error.message : String(error));
-    emitSyncEvent(
-      ObservabilityEvent.SyncSessionFailed,
-      {
-        userUuid: user.uuid,
-        serverAddress: user.serverAddress || "",
-        error: errorMessage,
-        code: apiResponse?.code || "",
-      },
-      LogLevel.Error,
-    );
+
     const isAccountDeleted =
       isAccountDeletedMessage(errorMessage) ||
       isAccountNotFoundMessage(errorMessage) ||
@@ -853,6 +783,10 @@ export const startSync = async (user: User, updaters: SyncStatusUpdaters) => {
       isTokenExpiredResponse(apiResponse) ||
       getErrorCode(error) === TOKEN_EXPIRED_CODE;
 
+    if (!isAccountDeleted && !isAccountDisabled && !isTokenExpired)
+      log.warn(
+        `[sync] Sync failed while ${stage} (duration=${formatLogDuration(performance.now() - started)})`,
+      );
     if (isAccountDeleted) {
       await handleAccountDeletedOnServer(user, updaters, errorMessage);
       if (currentSessionId) {
@@ -916,12 +850,10 @@ export async function getLastSyncRevision(userUuid: string): Promise<number> {
     if (typeof response.data?.lastSyncedRev === "number") {
       return response.data.lastSyncedRev;
     }
-    log.info(
-      `No sync revision record exists for user ${userUuid}; returning 0 by default.`,
-    );
+
     return 0;
-  } catch (error) {
-    log.error(`Failed to query last_synced_rev: ${String(error)}`);
+  } catch {
+    log.warn("[sync] Cannot read last synced revision, using zero");
     return 0;
   }
 }

@@ -1,6 +1,6 @@
 import { GlobalStyle } from "@/styles/GlobalStyles";
 import React, { useEffect } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet } from "react-router-dom";
 import Menus from "@/components/layout/Menus";
 import WindowControls from "@/components/layout/WindowControls";
 import { attachConsole } from "@tauri-apps/plugin-log";
@@ -55,7 +55,6 @@ const AppMain = styled.main`
 `;
 
 const AppLayout: React.FC = () => {
-  const location = useLocation();
   const { activeUser, switchActiveUser } = useAuth();
   const isMacOS =
     typeof navigator !== "undefined" &&
@@ -64,10 +63,6 @@ const AppLayout: React.FC = () => {
 
   useDisableBrowserShortcuts();
   useMacAppMenu();
-
-  useEffect(() => {
-    log.debug(`路由切换到 ${location.pathname}`);
-  }, [location]);
 
   /**
    * @effect
@@ -83,9 +78,7 @@ const AppLayout: React.FC = () => {
         (user) => user.uuid === activeUser.uuid,
       );
       if (!activeUserExistsInDb) {
-        log.debug(
-          `活动用户 "${activeUser.username}" 在数据库中不存在，已自动切换到匿名用户`,
-        );
+        log.debug("[auth] Active account no longer exists");
         const anonymousUser = allDbUsers.find(
           (u) => u.uuid === ANONYMOUS_USER_UUID,
         );

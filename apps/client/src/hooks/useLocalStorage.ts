@@ -1,4 +1,4 @@
-import { useState, useEffect, Dispatch, SetStateAction } from "react";
+import { useState, useEffect, useRef, Dispatch, SetStateAction } from "react";
 import { log } from "@/utils/logger";
 
 /**
@@ -26,18 +26,28 @@ function useLocalStorage<T>(
         return parsedItem as T;
       }
       return initialValue;
-    } catch (error) {
-      log.error(`Failed to read from localStorage: ${String(error)}`);
+    } catch {
+      log.warn("[storage] Failed to read local storage");
       return initialValue;
     }
   });
 
+  // 仅在连续写入故障首次出现和恢复时提示，不输出存储键或内容。
+  const failedKey = useRef<string | null>(null);
   // 当 storedValue 或 key 发生变化时，将新值存入 localStorage
   useEffect(() => {
+    if (failedKey.current !== key) failedKey.current = null;
     try {
       window.localStorage.setItem(key, JSON.stringify(storedValue));
-    } catch (error) {
-      log.error(`Failed to write to localStorage: ${String(error)}`);
+    } catch {
+      if (failedKey.current === null)
+        log.warn("[storage] Failed to write local storage");
+      failedKey.current = key;
+      return;
+    }
+    if (failedKey.current !== null) {
+      log.info("[storage] Local storage writes restored");
+      failedKey.current = null;
     }
   }, [key, storedValue]);
 

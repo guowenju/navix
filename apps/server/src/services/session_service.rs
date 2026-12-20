@@ -5,7 +5,6 @@ use crate::{
     app_config::APP_CONFIG,
     error::{ApiError, ApiResult},
     models::user::CurrentUserPayload,
-    observability::{build_server_record, emit_json_log, string_payload},
     services::user_service,
 };
 use axum::{
@@ -15,7 +14,6 @@ use axum::{
 };
 use semver::Version;
 use shadow_rs::shadow;
-use shared_rs::dto::telemetry::{LogLevel, ObservabilityEvent, TelemetryResultStatus};
 use shared_rs::dto::version::{ClientCompatibilityRequest, CompatibilityInfo, VersionInfo};
 use std::sync::Arc;
 
@@ -80,31 +78,6 @@ pub async fn check_compatibility_handler(
     Json(payload): Json<ClientCompatibilityRequest>,
 ) -> ApiResult<Response> {
     let compatibility = build_compatibility_info();
-    if APP_CONFIG.observability.emit_compat_audit_log {
-        let mut record = build_server_record(
-            ObservabilityEvent::SyncCompatCheckStarted,
-            LogLevel::Info,
-            build::PKG_VERSION,
-        );
-        record.context.route = Some("POST /api/compat".to_string());
-        record.payload = Some(string_payload(std::collections::BTreeMap::from([
-            ("client_version".to_string(), payload.app_version.clone()),
-            (
-                "client_protocol".to_string(),
-                payload.sync_protocol.to_string(),
-            ),
-            (
-                "server_version".to_string(),
-                compatibility.server_version.clone(),
-            ),
-            (
-                "operation".to_string(),
-                "check_compatibility_handler".to_string(),
-            ),
-            ("module".to_string(), "session_service".to_string()),
-        ])));
-        emit_json_log(record);
-    }
 
     let min_version = Version::parse(APP_CONFIG.compat.min_client_version).unwrap();
     let client_version = Version::parse(&payload.app_version)
@@ -112,32 +85,7 @@ pub async fn check_compatibility_handler(
 
     if payload.sync_protocol < APP_CONFIG.compat.sync_protocol_min_client {
         if APP_CONFIG.observability.emit_compat_audit_log {
-            let mut record = build_server_record(
-                ObservabilityEvent::SyncCompatCheckBlocked,
-                LogLevel::Warn,
-                build::PKG_VERSION,
-            );
-            record.context.route = Some("POST /api/compat".to_string());
-            record.result.status = TelemetryResultStatus::Fail.as_str().to_string();
-            record.result.error_code = Some("SYNC.PROTOCOL_MISMATCH".to_string());
-            record.result.error_message = Some("sync protocol too old".to_string());
-            record.payload = Some(string_payload(std::collections::BTreeMap::from([
-                (
-                    "client_protocol".to_string(),
-                    payload.sync_protocol.to_string(),
-                ),
-                (
-                    "min_client_protocol".to_string(),
-                    APP_CONFIG.compat.sync_protocol_min_client.to_string(),
-                ),
-                ("reason".to_string(), "sync_protocol_too_old".to_string()),
-                (
-                    "operation".to_string(),
-                    "check_compatibility_handler".to_string(),
-                ),
-                ("module".to_string(), "session_service".to_string()),
-            ])));
-            emit_json_log(record);
+            tracing::warn!("[sync] Incompatible sync protocol");
         }
         return Err(ApiError::SyncProtocolMismatch(format!(
             "minimum protocol required: v{}",
@@ -147,29 +95,7 @@ pub async fn check_compatibility_handler(
 
     if client_version < min_version {
         if APP_CONFIG.observability.emit_compat_audit_log {
-            let mut record = build_server_record(
-                ObservabilityEvent::SyncCompatCheckBlocked,
-                LogLevel::Warn,
-                build::PKG_VERSION,
-            );
-            record.context.route = Some("POST /api/compat".to_string());
-            record.result.status = TelemetryResultStatus::Fail.as_str().to_string();
-            record.result.error_code = Some("SYNC.CLIENT_VERSION_MISMATCH".to_string());
-            record.result.error_message = Some("client version too old".to_string());
-            record.payload = Some(string_payload(std::collections::BTreeMap::from([
-                ("client_version".to_string(), payload.app_version.clone()),
-                (
-                    "min_client_version".to_string(),
-                    APP_CONFIG.compat.min_client_version.to_string(),
-                ),
-                ("reason".to_string(), "client_version_too_old".to_string()),
-                (
-                    "operation".to_string(),
-                    "check_compatibility_handler".to_string(),
-                ),
-                ("module".to_string(), "session_service".to_string()),
-            ])));
-            emit_json_log(record);
+            tracing::warn!("[sync] Client upgrade required");
         }
         return Err(ApiError::ClientVersionMismatch(format!(
             "minimum client version required: v{}",
@@ -178,25 +104,7 @@ pub async fn check_compatibility_handler(
     }
 
     if APP_CONFIG.observability.emit_compat_audit_log {
-        let mut record = build_server_record(
-            ObservabilityEvent::SyncCompatCheckPassed,
-            LogLevel::Info,
-            build::PKG_VERSION,
-        );
-        record.context.route = Some("POST /api/compat".to_string());
-        record.payload = Some(string_payload(std::collections::BTreeMap::from([
-            ("client_version".to_string(), payload.app_version.clone()),
-            (
-                "client_protocol".to_string(),
-                payload.sync_protocol.to_string(),
-            ),
-            (
-                "operation".to_string(),
-                "check_compatibility_handler".to_string(),
-            ),
-            ("module".to_string(), "session_service".to_string()),
-        ])));
-        emit_json_log(record);
+        tracing::debug!("[sync] Compatibility check passed");
     }
 
     Ok(ApiResponse::success_with_raw("兼容性验证通过，可以同步", compatibility).into_response())

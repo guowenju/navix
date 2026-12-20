@@ -44,10 +44,10 @@ const UserSettingsPage = () => {
           headers: { Authorization: `Bearer ${token}` },
         });
         setUserInfo(response.data ?? null);
-      } catch (err) {
+      } catch {
         clearUserAccessToken();
         void navigate("/login");
-        log.error("运行期错误", err);
+        log.warn("[account] Failed to load profile");
       }
     };
 
@@ -94,7 +94,7 @@ const UserSettingsPage = () => {
         return;
       }
       setUsernameMessage({ text: t("settings.requestFailed"), type: "error" });
-      log.error("运行期错误", err);
+      log.warn("[account] Username update failed");
     }
   };
 
@@ -150,7 +150,7 @@ const UserSettingsPage = () => {
         return;
       }
       setPasswordMessage({ text: t("settings.requestFailed"), type: "error" });
-      log.error("运行期错误", err);
+      log.warn("[account] Password update failed");
     }
   };
 

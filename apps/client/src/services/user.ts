@@ -1,6 +1,6 @@
 import { join } from "@tauri-apps/api/path";
 import { readDir, remove } from "@tauri-apps/plugin-fs";
-import { log, toErrorMessage } from "@/utils/logger";
+import { log } from "@/utils/logger";
 import { getIconsDir } from "@/utils/fs";
 import {
   deleteUserWithDataRecord,
@@ -30,7 +30,7 @@ export async function updateUsername(
   newUsername: string,
 ): Promise<void> {
   await updateUsernameRecord(uuid, newUsername);
-  log.info(`用户 ${uuid} 的用户名已更新为 ${newUsername}`);
+  log.info("[account] Username updated");
 }
 
 export async function setUserLoginStatus(
@@ -45,14 +45,14 @@ export async function updateUserServerAddress(
   serverAddress: string,
 ): Promise<void> {
   await updateUserServerAddressRecord(uuid, serverAddress);
-  log.info(`用户 ${uuid} 的服务器地址已更新为 ${serverAddress}`);
+  log.info("[account] Server address updated");
 }
 
 export const getAllUsers = async (): Promise<User[]> => {
   try {
     return await getAllUsersRecord();
-  } catch (error) {
-    log.error(`获取可切换用户列表失败: ${toErrorMessage(error)}`);
+  } catch {
+    log.warn("[account] Failed to load accounts");
     return [];
   }
 };
@@ -79,10 +79,8 @@ export const getActiveUserFromStorage = (): User | null => {
     }
 
     return null;
-  } catch (error) {
-    log.error(
-      `从 localStorage 读取或解析 activeUser 失败: ${toErrorMessage(error)}`,
-    );
+  } catch {
+    log.warn("[account] Failed to restore active account");
     return null;
   }
 };
@@ -95,8 +93,8 @@ export async function cleanupUnusedIcons(): Promise<number> {
     let entries: Awaited<ReturnType<typeof readDir>>;
     try {
       entries = await readDir(iconsDir);
-    } catch (error) {
-      log.warn(`读取图标目录失败，跳过图标清理: ${toErrorMessage(error)}`);
+    } catch {
+      log.warn("[account] Cannot read icon directory, skipping cleanup");
       return 0;
     }
 
@@ -108,20 +106,15 @@ export async function cleanupUnusedIcons(): Promise<number> {
         try {
           await remove(fullPath);
           removed += 1;
-        } catch (error) {
-          log.error(
-            `删除未引用图标失败: ${fullPath} | ${toErrorMessage(error)}`,
-          );
+        } catch {
+          log.debug("[account] Failed to delete unused icon");
         }
       }
     }
 
-    if (removed === 0) {
-      log.debug("没有需要清理的本地图标文件。");
-    }
     return removed;
-  } catch (error) {
-    log.error(`清理未使用图标时出错: ${toErrorMessage(error)}`);
+  } catch {
+    log.warn("[account] Icon cleanup failed");
     return 0;
   }
 }
@@ -133,14 +126,14 @@ export async function deleteUserWithData(userUuid: string): Promise<void> {
 
   try {
     await deleteUserWithDataRecord(userUuid);
-    log.info(`已删除用户 ${userUuid} 及其关联数据。`);
+    log.info("[account] Account and local data deleted");
   } catch (error) {
-    log.error(`删除用户 ${userUuid} 失败: ${toErrorMessage(error)}`);
+    log.warn("[account] Failed to delete account");
     throw error instanceof Error ? error : new Error(String(error));
   }
 
   const removedIcons = await cleanupUnusedIcons();
   if (removedIcons > 0) {
-    log.info(`已清理 ${removedIcons} 个未引用的本地图标文件。`);
+    log.info("[account] Unused icons removed");
   }
 }

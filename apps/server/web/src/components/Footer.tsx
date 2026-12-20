@@ -17,8 +17,8 @@ const Footer = () => {
       try {
         const response = await apiFetch<VersionInfo>("/api/version");
         setVersionInfo(response.data ?? null);
-      } catch (error) {
-        log.error("无法获取后端版本信息", error);
+      } catch {
+        log.warn("[server] Failed to load server version");
       }
     };
 

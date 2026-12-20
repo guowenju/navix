@@ -65,7 +65,7 @@ const AdminPage = () => {
         void navigate("/login");
         return;
       }
-      log.error("运行期错误", err);
+      log.warn("[admin] Failed to load users");
       setError(t("admin.fetchUsersFailed"));
     } finally {
       setLoading(false);
@@ -121,7 +121,7 @@ const AdminPage = () => {
         void navigate("/login");
         return;
       }
-      log.error("运行期错误", err);
+      log.warn("[admin] User management action failed");
       setError((err as Error).message || t("admin.actionFailed"));
     }
   };

@@ -11,15 +11,13 @@ import { reassignAnonymousDataToUserRecord } from "./database/commands/claim";
 export const reassignAnonymousDataToUser = async (
   user: User,
 ): Promise<void> => {
-  log.info(
-    `[数据认领] 用户 "${user.username}" (${user.uuid}) 开始认领匿名数据...`,
-  );
+  log.debug("[account] Importing anonymous data");
 
   try {
     await reassignAnonymousDataToUserRecord(user.uuid);
-    log.info("[数据认领] ✔️✔️✔️ 匿名数据认领全部完成！");
+    log.info("[account] Anonymous data imported");
   } catch (error) {
-    log.error(`[数据认领] ❌ 在认领过程中发生错误: ${String(error)}`);
+    log.warn("[account] Failed to import anonymous data");
     throw error;
   }
 };

@@ -241,10 +241,7 @@ async fn cleanup_user_icons(user_uuid: &str) -> ApiResult<u64> {
     };
 
     if !canonical_target.starts_with(&storage_root) {
-        warn!(
-            "阻止删除越权目录: {:?} 不在 {:?} 下",
-            canonical_target, storage_root
-        );
+        warn!("[storage] Refused to delete directory outside storage root");
         return Err(ApiError::ForbiddenResource);
     }
 

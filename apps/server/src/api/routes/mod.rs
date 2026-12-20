@@ -2,30 +2,27 @@ mod index;
 
 pub mod jwt;
 
-use crate::api::middleware::telemetry::{
-    REQUEST_ID_HEADER, TRACE_ID_HEADER, request_telemetry_layer,
+use crate::api::middleware::request_trace::{
+    REQUEST_ID_HEADER, TRACE_ID_HEADER, request_trace_layer,
 };
 use crate::config::{SERVER_UUID_FILE_PATH, get_or_create_server_uuid};
 use crate::services::static_handler::fallback_handler;
 use crate::services::sync_session_service::SessionManager as SyncSessionManager;
 
-use axum::extract::connect_info::ConnectInfo;
 use axum::{
     Router,
     extract::DefaultBodyLimit,
-    http::{HeaderName, Method, Request},
+    http::{HeaderName, Method},
     middleware,
 };
 
 use crate::db::DbPool;
 use std::env;
-use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
-use tower_http::trace::{DefaultOnRequest, DefaultOnResponse, TraceLayer};
-use tracing::{Level, info, info_span, warn};
+use tracing::{info, warn};
 use uuid::Uuid;
 
 /// 定义一个应用状态，用于在所有请求处理器中共享数据
@@ -55,25 +52,20 @@ pub fn show_uuid_security_notice(server_uuid: Uuid) {
     let absolute_path = if relative.is_absolute() {
         relative.to_path_buf()
     } else {
-        env::current_dir().unwrap().join(relative)
+        env::current_dir().unwrap_or_default().join(relative)
     };
     let display_path = absolute_path.display().to_string();
 
-    warn!("");
-    warn!("{}", border);
-    warn!("{}", title);
-    warn!("{}", border);
-    warn!("");
-    warn!("  服务器实例ID文件已定位/创建于:");
-    warn!("  {}", display_path);
-    warn!("");
-    warn!("  此文件是服务器的唯一身份凭证，与数据库同等重要。");
-    warn!("  请务必妥善保管和备份此文件，切勿随意删除！");
-    warn!("  删除此文件将导致服务器生成新的身份，并可能造成客户端数据同步失败。");
-    warn!("{}", border);
-    warn!("");
+    warn!("[server] {}", border);
+    warn!("[server] {}", title);
+    warn!("[server] {}", border);
+    warn!("[server] 服务器实例 ID 文件位于 {display_path}");
+    warn!("[server] 此文件是服务器的唯一身份凭证，与数据库同等重要。");
+    warn!("[server] 请务必妥善保管和备份此文件，切勿随意删除！");
+    warn!("[server] 删除此文件将导致服务器生成新的身份，并可能造成客户端数据同步失败。");
+    warn!("[server] {}", border);
 
-    info!("Server instance is running with UUID: {}", server_uuid);
+    info!("[server] Server instance UUID: {}", server_uuid);
 }
 
 /// 创建路由
@@ -126,35 +118,8 @@ pub async fn create_router(db_pool: DbPool) -> Router {
         .nest("/api", state_routes)
         .merge(protected_routes)
         .merge(admin_protected_routes)
-        .layer(middleware::from_fn(request_telemetry_layer))
+        .layer(middleware::from_fn(request_trace_layer))
         .layer(cors)
-        .layer(
-            TraceLayer::new_for_http()
-                .make_span_with(|request: &Request<_>| {
-                    let forwarded_ip = request
-                        .headers()
-                        .get("x-forwarded-for")
-                        .and_then(|v| v.to_str().ok())
-                        .map(|s| s.split(',').next().unwrap_or("").trim().to_string());
-                    let connect_ip = request
-                        .extensions()
-                        .get::<ConnectInfo<SocketAddr>>()
-                        .map(|ConnectInfo(addr)| addr.to_string());
-                    let client_ip = forwarded_ip
-                        .or(connect_ip)
-                        .unwrap_or_else(|| "unknown".to_string());
-
-                    info_span!(
-                        env!("CARGO_CRATE_NAME"),
-                        client_ip,
-                        method = ?request.method(),
-                        path = ?request.uri().path(),
-                        some_other_field = tracing::field::Empty,
-                    )
-                })
-                .on_request(DefaultOnRequest::new().level(Level::INFO))
-                .on_response(DefaultOnResponse::new().level(Level::INFO)),
-        )
         .layer(DefaultBodyLimit::disable())
         .layer(RequestBodyLimitLayer::new(
             100 * 1024 * 1024, /* 100MB */

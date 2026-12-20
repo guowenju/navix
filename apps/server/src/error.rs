@@ -52,10 +52,22 @@ pub enum ApiError {
     NotFound,
 }
 
+/// 仅供请求中间件记录的静态原因，不写入响应正文或协议头。
+#[derive(Clone, Copy)]
+pub(crate) struct FailureReason(pub &'static str);
+
 impl IntoResponse for ApiError {
     /// 将业务错误映射为统一响应信封与 HTTP 状态码。
     fn into_response(self) -> Response {
-        match self {
+        let reason = match &self {
+            Self::Sqlx(sqlx::Error::PoolTimedOut) => Some("Database pool timed out"),
+            Self::Sqlx(_) => Some("Database operation failed"),
+            Self::Io(_) => Some("I/O operation failed"),
+            Self::Bcrypt(_) => Some("Password processing failed"),
+            Self::TokenCreation => Some("Session creation failed"),
+            _ => None,
+        };
+        let mut response = match self {
             ApiError::WrongCredentials => ApiResponse::error_msg(
                 AppErrorCode::AuthWrongCredentials,
                 "用户名或密码错误",
@@ -229,7 +241,11 @@ impl IntoResponse for ApiError {
                 StatusCode::NOT_FOUND.as_u16(),
             )
             .into_response(),
+        };
+        if let Some(reason) = reason {
+            response.extensions_mut().insert(FailureReason(reason));
         }
+        response
     }
 }
 

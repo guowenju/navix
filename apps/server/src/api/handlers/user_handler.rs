@@ -88,8 +88,8 @@ pub async fn bootstrap_init_handler(
     State(state): State<Arc<AppState>>,
     ValidatedJson(payload): ValidatedJson<CreateUserPayload>,
 ) -> ApiResult<Response> {
-    let user = user_service::bootstrap_admin(&state.pool, &payload).await?;
-    tracing::info!("管理员初始化成功: {:?}", user);
+    user_service::bootstrap_admin(&state.pool, &payload).await?;
+    tracing::info!("[auth] Administrator initialized");
 
     Ok(ApiResponse::success_msg(
         "管理员初始化成功，请使用该账号登录",
