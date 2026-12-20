@@ -45,10 +45,8 @@ This monorepo uses two workspaces: Rust (`Cargo.toml`) and Node (`pnpm-workspace
 
 ## Development Process
 
-- If a task requires modifying more than five files, pause first and break it down into updated tasks.
 - Before writing any code, please describe your proposed approach and wait for approval. If the requirements are unclear, make sure to ask clarifying questions before writing any code.
 - After modifying only frontend code, run `pnpm format` and `pnpm check` before final verification.
 - After modifying only backend Rust code, run `cargo fmt` and `cargo clippy` before final verification.
 - After modifying both frontend and backend code, run `pnpm format:all` and `pnpm check:all` before final verification.
-- During refactor compatibility is not required; prioritize a clean redesign.
 - When a bug is caused by backend, engine, state machine, or lifecycle timing issues, do not add frontend “stopgap” patches to mask it. Fix the source of truth first, and only adjust frontend logic when the root cause is genuinely on the frontend side.
